@@ -79,6 +79,7 @@ class _FormAppState extends State<FormApp> {
     );
     final collectionCounts = context.read<CollectionCountsCubit>();
     if (status == ConnectionStatus.missingSession) {
+      _hasLoaded = false;
       context.read<CreditsCubit>().clear();
     }
     if (status == ConnectionStatus.ready) {

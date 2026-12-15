@@ -12,6 +12,7 @@ import 'package:form_mobile/repository/auth_repository.dart';
 import 'package:form_mobile/services/form_api.dart';
 import 'package:form_mobile/utils/api_error_message.dart';
 import 'package:form_mobile/widgets/form_components.dart';
+import 'package:go_router/go_router.dart';
 
 /// Sign-out and account deletion. Hidden until a session token exists.
 /// Deletion is the last row on the page and blocks while the request runs.
@@ -59,7 +60,9 @@ class _AccountSectionState extends State<AccountSection> {
   Future<void> _signOut() async {
     setState(() => _busy = true);
     await context.read<AuthRepository>().signOut();
-    if (mounted) await context.read<ConnectionCubit>().check();
+    if (!mounted) return;
+    context.go('/onboarding');
+    await context.read<ConnectionCubit>().check();
   }
 
   Future<void> _delete() async {
@@ -95,6 +98,7 @@ class _AccountSectionState extends State<AccountSection> {
   // Checking first moves the gate to the sign-in page, so clearing the cache
   // does not try to refresh against a session that no longer exists.
   Future<void> _leave() async {
+    context.go('/onboarding');
     await context.read<ConnectionCubit>().check();
     if (mounted) await clearAccountState(context);
   }
