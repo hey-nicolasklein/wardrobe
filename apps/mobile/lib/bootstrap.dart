@@ -89,20 +89,14 @@ Future<void> bootstrap(
   );
   final collectionCounts = CollectionCountsCubit(collectionCountsRepository);
   await collectionCounts.loadCache();
-  final cacheDirectory = await getApplicationCacheDirectory();
+  final support = await getApplicationSupportDirectory();
   final media = MediaRepository(
     database,
     api,
     uri?.toString() ?? '',
-    Directory('${cacheDirectory.path}/media'),
+    Directory('${support.path}/media'),
   );
   final wardrobeRepository = WardrobeRepository(
-    database,
-    api,
-    uri?.toString() ?? '',
-    media,
-  );
-  final lookRepository = LookRepository(
     database,
     api,
     uri?.toString() ?? '',
@@ -113,6 +107,20 @@ Future<void> bootstrap(
     database: database,
     scope: uri?.toString() ?? '',
     media: media,
+  );
+  final lookCollectionRepository = LookCollectionRepository(
+    database,
+    api,
+    uri?.toString() ?? '',
+  );
+  final lookRepository = LookRepository(
+    database,
+    api,
+    uri?.toString() ?? '',
+    media,
+    wardrobe: wardrobeRepository,
+    characters: characterSheetRepository,
+    collections: lookCollectionRepository,
   );
   final characters = CharacterCubit(characterSheetRepository);
   await characters.loadCache();
@@ -125,11 +133,8 @@ Future<void> bootstrap(
     characterSheetRepository,
   );
   await feed.loadCache();
-  final lookCollections = LookCollectionsCubit(
-    LookCollectionRepository(database, api, uri?.toString() ?? ''),
-  );
+  final lookCollections = LookCollectionsCubit(lookCollectionRepository);
   await lookCollections.loadCache();
-  final support = await getApplicationSupportDirectory();
   final characterDraftRepository = CharacterDraftRepository(
     characterSheetRepository,
     Directory('${support.path}/character-drafts'),
@@ -143,6 +148,7 @@ Future<void> bootstrap(
     intakeDirectory,
     PhotoPreparation(),
     wardrobeRepository.refreshAndNotify,
+    wardrobe: wardrobeRepository,
   );
   final accountCache = AccountCacheRepository(
     database,

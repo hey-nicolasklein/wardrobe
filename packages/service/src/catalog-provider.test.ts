@@ -11,9 +11,9 @@ import {
 } from './catalog-provider.js';
 import {
   calculateCostMicrounits,
-  calculateDetectionCostLedger,
-  catalogFixtureCoverage,
-} from './catalog.js';
+  calculateDetectionCostMicrounits,
+  defaultCatalogPricing,
+} from './costs.js';
 
 const metadata = {
   name: 'Red overshirt',
@@ -329,42 +329,38 @@ test('replay outputs are isolated and cost arithmetic stays integer', async () =
   assert.equal(second.pngBytes[0], 1);
   assert.equal(
     calculateCostMicrounits(first.usage, {
+      ...defaultCatalogPricing,
       effectiveDate: '2026-08-03',
-      textInputMicrodollarsPerMillion: 1_000_000,
-      imageInputMicrodollarsPerMillion: 2_000_000,
-      imageOutputMicrodollarsPerMillion: 3_000_000,
+      textInputPerMillionMicrounits: 1_000_000,
+      imageInputPerMillionMicrounits: 2_000_000,
+      imageOutputPerMillionMicrounits: 3_000_000,
     }),
     140,
   );
-  assert.ok(catalogFixtureCoverage.includes('missing-usage-ledger'));
-  assert.ok(catalogFixtureCoverage.includes('high-quality'));
 });
 
 test('prices each detection token class at its captured rate', () => {
-  assert.deepEqual(
-    calculateDetectionCostLedger(
+  assert.equal(
+    calculateDetectionCostMicrounits(
       {
         inputTokens: 100,
         cachedInputTokens: 10,
         cacheWriteInputTokens: 20,
         outputTokens: 50,
+        reasoningTokens: 0,
+        serviceTier: 'default',
+        raw: {},
       },
       {
-        model: 'gpt-5.6-luna',
+        ...defaultCatalogPricing,
         effectiveDate: '2026-07-30',
-        inputMicrodollarsPerMillion: 200_000,
-        cachedInputMicrodollarsPerMillion: 20_000,
-        cacheWriteInputMicrodollarsPerMillion: 250_000,
-        outputMicrodollarsPerMillion: 1_200_000,
+        detectionInputPerMillionMicrounits: 200_000,
+        detectionCachedInputPerMillionMicrounits: 20_000,
+        detectionCacheWriteInputPerMillionMicrounits: 250_000,
+        detectionOutputPerMillionMicrounits: 1_200_000,
       },
     ),
-    {
-      inputMicrounits: 14,
-      cachedInputMicrounits: 1,
-      cacheWriteInputMicrounits: 5,
-      outputMicrounits: 60,
-      totalMicrounits: 80,
-    },
+    80,
   );
 });
 

@@ -1,18 +1,54 @@
-import { databaseConfigSchema, objectStorageConfigSchema } from '@form/service';
+import { databaseConfigSchema, defaultCatalogPricing } from '@form/service';
 import { z } from 'zod';
 
 export const apiConfigSchema = z.object({
   ...databaseConfigSchema.shape,
-  ...objectStorageConfigSchema.shape,
   API_HOST: z.string().min(1).default('0.0.0.0'),
   API_PORT: z.coerce.number().int().min(1).max(65535).default(4143),
   SESSION_SECRET: z.string().min(32),
   SESSION_LIFETIME_SECONDS: z.coerce.number().int().min(300).default(2_592_000),
+  OPENAI_API_KEY: z.string().min(1),
+  OPENAI_API_BASE_URL: z.url().default('https://api.openai.com/v1'),
   OPENAI_DETECTION_MODEL: z.string().min(1).default('gpt-5.6-luna'),
-  // Ranks proposed outfits with Jev. Without it, proposals keep the closet order.
+  OPENAI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(1_000).default(180_000),
+  OPENAI_PRICING_EFFECTIVE_DATE: z.iso.date().default(defaultCatalogPricing.effectiveDate),
+  OPENAI_IMAGE_TEXT_INPUT_RATE_MICRODOLLARS_PER_MILLION: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(defaultCatalogPricing.textInputPerMillionMicrounits),
+  OPENAI_IMAGE_INPUT_RATE_MICRODOLLARS_PER_MILLION: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(defaultCatalogPricing.imageInputPerMillionMicrounits),
+  OPENAI_IMAGE_OUTPUT_RATE_MICRODOLLARS_PER_MILLION: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(defaultCatalogPricing.imageOutputPerMillionMicrounits),
+  OPENAI_DETECTION_INPUT_RATE_MICRODOLLARS_PER_MILLION: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(defaultCatalogPricing.detectionInputPerMillionMicrounits),
+  OPENAI_DETECTION_CACHED_INPUT_RATE_MICRODOLLARS_PER_MILLION: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .default(defaultCatalogPricing.detectionCachedInputPerMillionMicrounits),
+  OPENAI_DETECTION_CACHE_WRITE_RATE_MICRODOLLARS_PER_MILLION: z.coerce
+    .number()
+    .int()
+    .nonnegative()
+    .default(defaultCatalogPricing.detectionCacheWriteInputPerMillionMicrounits),
+  OPENAI_DETECTION_OUTPUT_RATE_MICRODOLLARS_PER_MILLION: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(defaultCatalogPricing.detectionOutputPerMillionMicrounits),
+  // Ranks proposed outfits with Jev. Without it, proposals fall back to the LLM planner.
   TYPESAFE_API_KEY: z.string().min(1).optional(),
-  // Public HTTPS origin for upload and download URLs. Defaults to the request URL.
-  PUBLIC_ORIGIN: z.url().optional(),
   // Comma-separated client IDs accepted as ID token audiences.
   APPLE_CLIENT_IDS: z.string().default(''),
   GOOGLE_CLIENT_IDS: z.string().default(''),

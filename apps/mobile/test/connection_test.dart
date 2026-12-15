@@ -32,16 +32,16 @@ void main() {
   test(
     'contract DTO round trips and rejects unknown versions and services',
     () {
-      const json = {'service': 'form-api', 'contractVersion': 5};
+      const json = {'service': 'form-api', 'contractVersion': 6};
       final info = ServerInfo.fromJson(json);
       expect(info.toJson(), json);
       expect(info.isCompatible, isTrue);
       expect(
-        const ServerInfo(service: 'form-api', contractVersion: 6).isCompatible,
+        const ServerInfo(service: 'form-api', contractVersion: 7).isCompatible,
         isFalse,
       );
       expect(
-        const ServerInfo(service: 'other', contractVersion: 5).isCompatible,
+        const ServerInfo(service: 'other', contractVersion: 6).isCompatible,
         isFalse,
       );
       expect(
@@ -64,7 +64,7 @@ void main() {
       final adapter = FakeServer(
         (request) async => jsonResponse(
           request.path == 'v1/meta'
-              ? '{"service":"form-api","contractVersion":5}'
+              ? '{"service":"form-api","contractVersion":6}'
               : '{"session":{"accountId":"fixture-account"}}',
         ),
       );
@@ -79,9 +79,9 @@ void main() {
   );
 
   for (final body in [
-    '{"service":"form-api","contractVersion":6}',
-    '{"service":"form-api","contractVersion":"5"}',
-    '{"service":"another-server","contractVersion":5}',
+    '{"service":"form-api","contractVersion":7}',
+    '{"service":"form-api","contractVersion":"6"}',
+    '{"service":"another-server","contractVersion":6}',
     '<html>PWA</html>',
   ]) {
     test('incompatible metadata blocks session access: $body', () async {
@@ -107,7 +107,7 @@ void main() {
           ..httpClientAdapter = FakeServer(
             (request) async => jsonResponse(
               request.path == 'v1/meta'
-                  ? '{"service":"form-api","contractVersion":5}'
+                  ? '{"service":"form-api","contractVersion":6}'
                   : '{"error":{"code":"fixture-error"}}',
               request.path == 'v1/meta' ? 200 : status,
             ),
@@ -134,7 +134,7 @@ void main() {
           }
           return jsonResponse(
             request.path == 'v1/meta'
-                ? '{"service":"form-api","contractVersion":5}'
+                ? '{"service":"form-api","contractVersion":6}'
                 : '{"session":{"accountId":"fixture-account"}}',
           );
         }),
@@ -170,7 +170,7 @@ void main() {
       final sessionStarted = Completer<void>();
       final adapter = FakeServer((request) async {
         if (request.path == 'v1/meta') {
-          return jsonResponse('{"service":"form-api","contractVersion":5}');
+          return jsonResponse('{"service":"form-api","contractVersion":6}');
         }
         if (!sessionStarted.isCompleted) {
           sessionStarted.complete();
@@ -214,7 +214,7 @@ void main() {
     await started.future;
     await cubit.close();
     completion.complete(
-      jsonResponse('{"service":"form-api","contractVersion":6}'),
+      jsonResponse('{"service":"form-api","contractVersion":7}'),
     );
     await pending;
     expect(adapter.paths, ['v1/meta']);

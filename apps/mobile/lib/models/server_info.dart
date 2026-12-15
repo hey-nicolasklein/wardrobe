@@ -9,7 +9,7 @@ class ServerInfo {
   factory ServerInfo.fromJson(Map<String, dynamic> json) =>
       _$ServerInfoFromJson(json);
 
-  static const supportedContractVersion = 5;
+  static const supportedContractVersion = 6;
 
   final String service;
   final int contractVersion;

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,8 +9,6 @@ import 'package:form_mobile/repository/cached_repository.dart';
 import 'package:form_mobile/repository/collection_counts_repository.dart';
 import 'package:form_mobile/services/app_database.dart';
 import 'package:form_mobile/services/form_api.dart';
-
-import 'support/fake_server.dart';
 
 void main() {
   test('cached data emits before the remote request completes', () async {
@@ -113,17 +110,32 @@ void main() {
   );
 
   test(
-    'overview transitions from cached to loaded to offline without losing data',
+    'overview counts local records in Drift without server connectivity',
     () async {
       final database = AppDatabase(NativeDatabase.memory());
       addTearDown(database.close);
-      final adapter = FakeServer(
-        (_) async => jsonResponse('{"looks":[{},{}]}'),
-      );
-      final api = FormApi(Dio()..httpClientAdapter = adapter);
-      addTearDown(api.close);
-      final repository = CollectionCountsRepository(database, api, 'server-a');
+      final repository = CollectionCountsRepository(database, null, 'server-a');
       await repository.collection(Collection.feed).writeCache(1);
+      await database
+          .into(database.lookRecords)
+          .insert(
+            LookRecordsCompanion.insert(
+              scope: 'server-a',
+              id: 'look-1',
+              lookJson: '{}',
+              createdAt: DateTime.utc(2026),
+            ),
+          );
+      await database
+          .into(database.lookRecords)
+          .insert(
+            LookRecordsCompanion.insert(
+              scope: 'server-a',
+              id: 'look-2',
+              lookJson: '{}',
+              createdAt: DateTime.utc(2026, 2),
+            ),
+          );
       final cubit = CollectionCountsCubit(repository);
       addTearDown(cubit.close);
       await cubit.loadCache();

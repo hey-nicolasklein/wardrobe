@@ -5,11 +5,13 @@ import 'package:form_mobile/services/form_api.dart';
 
 enum Collection { feed, wardrobe }
 
-/// Fetches Feed and Wardrobe counts and caches them separately for each server.
+/// Counts Feed and Wardrobe items directly from the local Drift database.
 class CollectionCountsRepository {
   const CollectionCountsRepository(this._database, this._api, this._scope);
 
   final AppDatabase _database;
+  // Kept for constructor compatibility with tests/callers.
+  // ignore: unused_field
   final FormApi? _api;
   final String _scope;
 
@@ -23,9 +25,16 @@ class CollectionCountsRepository {
                 .getSingleOrNull())
             ?.count,
     fetch: () async {
-      final api = _api;
-      if (api == null) throw const FormApiException(ApiFailure.unavailable);
-      return api.collectionCount(feed: collection == Collection.feed);
+      if (collection == Collection.feed) {
+        final rows = await (_database.select(
+          _database.lookRecords,
+        )..where((row) => row.scope.equals(_scope))).get();
+        return rows.length;
+      }
+      final rows = await (_database.select(
+        _database.wardrobeRecords,
+      )..where((row) => row.scope.equals(_scope))).get();
+      return rows.length;
     },
     writeCache: (count) async {
       await _database

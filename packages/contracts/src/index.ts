@@ -1,4 +1,4 @@
-export const contractVersion = 5;
+export const contractVersion = 6;
 
 export * from './api.js';
 export * from './domain.js';
