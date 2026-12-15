@@ -196,7 +196,9 @@ test('detect job runs in memory, returns detections, and evicts on fetch', async
   assert.equal(result.detections.length, 1);
   assert.ok(result.subjectBox);
 
-  // Evicted from RAM immediately after being fetched.
+  // Result stays replayable during grace window until acknowledged via ackJob.
+  assert.equal(manager.getJob('acct-1', jobId)?.status, 'completed');
+  assert.equal(manager.ackJob('acct-1', jobId), true);
   assert.equal(manager.getJob('acct-1', jobId), null);
 });
 

@@ -18,7 +18,7 @@
   "missingSession": "Privater Zugang fehlt",
   "missingSessionBody": "Der Server hat keinen privaten Zugang bereitgestellt. Prüfe die persönliche Kontokonfiguration auf dem Server.",
   "incompatible": "Serverversion nicht unterstützt",
-  "incompatibleBody": "Diese App benötigt FORM-Vertrag 5. Die Versionsauskunft fehlt oder der Server verwendet eine andere Version.",
+  "incompatibleBody": "Diese App benötigt FORM-Vertrag 6. Die Versionsauskunft fehlt oder der Server verwendet eine andere Version.",
   "rejected": "Zugriff nicht möglich",
   "rejectedBody": "Der Server hat die Anfrage abgelehnt. Prüfe die Serverkonfiguration.",
   "configurationRequired": "Server konfigurieren",

@@ -7,6 +7,7 @@ import 'package:form_mobile/app/collection_counts_cubit.dart';
 import 'package:form_mobile/app/connection_cubit.dart';
 import 'package:form_mobile/app/form_tokens.dart';
 import 'package:form_mobile/features/feed/feed_cubit.dart';
+import 'package:form_mobile/features/feed/look_collections_cubit.dart';
 import 'package:form_mobile/features/intake/intake_bloc.dart';
 import 'package:form_mobile/features/settings/character/character_cubit.dart';
 import 'package:form_mobile/features/settings/reset_confirmation.dart';
@@ -80,6 +81,7 @@ Future<void> clearAccountState(BuildContext context) async {
   await Future.wait([
     context.read<WardrobeCubit>().loadCache(),
     context.read<FeedCubit>().loadCache(),
+    context.read<LookCollectionsCubit>().loadCache(),
     context.read<CharacterCubit>().loadCache(),
     context.read<CollectionCountsCubit>().loadCache(),
   ]);

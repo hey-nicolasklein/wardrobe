@@ -273,6 +273,30 @@ export async function composeStatelessProposals(
   const usage = computeUsage(input.recentLooks);
   const occasion: LookOccasion | null = input.occasion ?? null;
 
+  const hasCore = (items: Array<{ category: string }>) => {
+    const cats = new Set(items.map((i) => i.category));
+    return cats.has('dress') || (cats.has('top') && (cats.has('pants') || cats.has('skirt')));
+  };
+  const isValidOutfit = (itemIds: string[]) => {
+    if (itemIds.length === 0) return false;
+    const byId = new Map(pool.map((item) => [item.id, item]));
+    const pieces = itemIds
+      .map((id) => byId.get(id))
+      .filter((item): item is NonNullable<typeof item> => item != null);
+    if (pieces.length !== itemIds.length) return false;
+    if (input.categories.some((cat) => !pieces.some((p) => p.metadata.category === cat))) {
+      return false;
+    }
+    if (
+      input.exactItemIds.length === 0 &&
+      input.categories.length === 0 &&
+      !hasCore(pieces.map((p) => ({ category: p.metadata.category })))
+    ) {
+      return false;
+    }
+    return true;
+  };
+
   // Fast path: build candidate outfits + rank with Jev when completion === 'wardrobe' and ranker is present.
   if (input.completion === 'wardrobe' && deps.outfitRanker) {
     const built = buildOutfits({
@@ -287,7 +311,7 @@ export async function composeStatelessProposals(
       categories: input.categories,
       usage,
       tries: Math.max(40, input.count * 16),
-    });
+    }).filter((o) => isValidOutfit(o.itemIds));
 
     if (built.length > 0) {
       const byId = new Map(pool.map((item) => [item.id, item]));

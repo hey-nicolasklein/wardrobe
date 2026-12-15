@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  assertFixtureTarget,
   checkDependencies,
   createDatabase,
   fixtureCredentials,
@@ -112,6 +113,7 @@ const stubProvider: CatalogProvider = {
 };
 
 test('stateless API integration: auth, credits, and in-memory pipeline polling', { skip: !runIntegration }, async () => {
+  assertFixtureTarget();
   const database = createDatabase(readDatabaseConfig());
   try {
     await migrateDatabase(database);

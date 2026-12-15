@@ -3,11 +3,13 @@ import {
   migrateDatabase,
   readDatabaseConfig,
 } from '../index.js';
-import { resetFixtures } from '../fixtures.js';
+import { assertFixtureTarget, resetFixtures } from '../fixtures.js';
 
 if (process.env.FIXTURE_RESET_ALLOWED !== 'true') {
   throw new Error('Refusing to reset fixtures unless FIXTURE_RESET_ALLOWED=true.');
 }
+
+assertFixtureTarget();
 
 const localHostnames = new Set(['localhost', '127.0.0.1', '::1', 'postgres']);
 const databaseUrl = new URL(process.env.DATABASE_URL ?? '');

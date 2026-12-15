@@ -116,6 +116,10 @@ class IntakeRepository {
     await persist(draft);
     final file = File(draft.filePath);
     if (file.existsSync()) await file.delete();
+    if (draft.sourceId != null &&
+        draft.choices.every((c) => c.itemId == null)) {
+      await wardrobe?.media.delete(draft.sourceId!);
+    }
     await (database.delete(
       database.intakeRecords,
     )..where((r) => r.scope.equals(scope) & r.id.equals(draft.id))).go();
@@ -171,7 +175,20 @@ class IntakeRepository {
       await persist(draft);
       return;
     }
-    final data = await client.request('v1/pipeline/jobs/$jobId');
+    final Map<String, dynamic> data;
+    try {
+      data = await client.request('v1/pipeline/jobs/$jobId');
+    } on FormApiException catch (error) {
+      if (error.code == 'job-not-found') {
+        // Expired or evicted on server restart: reset so retry re-detects.
+        draft
+          ..intent = null
+          ..phase = DraftPhase.uploaded;
+        await persist(draft);
+        return;
+      }
+      rethrow;
+    }
     final status = data['status'];
     if (status == 'failed') {
       draft.phase = DraftPhase.manual;

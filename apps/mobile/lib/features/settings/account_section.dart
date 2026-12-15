@@ -59,7 +59,7 @@ class _AccountSectionState extends State<AccountSection> {
   Future<void> _signOut() async {
     setState(() => _busy = true);
     await context.read<AuthRepository>().signOut();
-    if (mounted) await _leave();
+    if (mounted) await context.read<ConnectionCubit>().check();
   }
 
   Future<void> _delete() async {

@@ -381,11 +381,18 @@ class LookRepository {
   }) async {
     final client = api;
     if (client == null) throw const FormApiException(ApiFailure.unavailable);
+    final exactItemIds =
+        (body['exactItemIds'] as List<dynamic>?)?.cast<String>() ?? const [];
+    final categories =
+        (body['categories'] as List<dynamic>?)?.cast<String>() ?? const [];
+    final deliberate = exactItemIds.isNotEmpty || categories.isNotEmpty;
     final items = await wardrobe?.cached() ?? const <CachedItem>[];
     final readyItems = items
         .where(
           (c) =>
-              c.item.state != 'archived' &&
+              (deliberate
+                  ? c.item.state != 'archived'
+                  : c.item.state == 'owning') &&
               c.item.currentShelfImageVersionId != null,
         )
         .toList();
@@ -453,10 +460,6 @@ class LookRepository {
     final style = (body['style'] as String?) ?? 'candid';
     final completion = (body['completion'] as String?) ?? 'wardrobe';
     final occasion = body['occasion'] as String?;
-    final exactItemIds =
-        (body['exactItemIds'] as List<dynamic>?)?.cast<String>() ?? const [];
-    final categories =
-        (body['categories'] as List<dynamic>?)?.cast<String>() ?? const [];
 
     final submitted = await client.request(
       'v1/pipeline/propose-looks',
@@ -534,7 +537,13 @@ class LookRepository {
         ),
     ];
 
-    await _saveProposals([...keptOpen, ...created]);
+    // Merge against latest open proposals so picks/adjustments made during
+    // the network call are not overwritten.
+    final latestOpen = await proposals();
+    final mergedBase = append
+        ? latestOpen.where((l) => !discardLookIds.contains(l.id)).toList()
+        : <Look>[];
+    await _saveProposals([...mergedBase, ...created]);
   }
 
   /// Applies swipe marks to open local proposals in place.
@@ -808,6 +817,17 @@ class LookRepository {
       if (existing?.feedAssetId != null) {
         await media.delete(existing!.feedAssetId!);
       }
+      if (collections != null) {
+        for (final collection in await collections!.cached()) {
+          if (collection.lookIds.contains(deletedId)) {
+            await collections!.setLook(
+              collection.id,
+              deletedId,
+              included: false,
+            );
+          }
+        }
+      }
       if (!_changes.isClosed) _changes.add(null);
       return;
     }
@@ -875,7 +895,10 @@ class LookRepository {
 
       for (final id in garmentIds) {
         final record = byId[id];
-        if (record == null) continue;
+        if (record == null) {
+          await _markFailed(look, 'missing-garment-assets');
+          return;
+        }
         final detail = record.detail ?? await wardrobe?.cachedDetail(id);
         final shelfAssetId = detail?.currentImage?.transparentAssetId;
         final origAssetId =
@@ -884,7 +907,10 @@ class LookRepository {
             ? await media.readBytes(shelfAssetId)
             : await media.readBytes(record.item.previewIdentity);
         final origBytes = await media.readBytes(origAssetId) ?? shelfBytes;
-        if (shelfBytes == null || origBytes == null) continue;
+        if (shelfBytes == null || origBytes == null) {
+          await _markFailed(look, 'missing-garment-assets');
+          return;
+        }
 
         final index = garmentsPayload.length;
         garmentsPayload.add({
@@ -927,7 +953,12 @@ class LookRepository {
           filename: 'base.jpg',
         );
       } else {
-        final sheet = await characters?.activeReady();
+        final sheets = await characters?.cached() ?? const <CharacterSheet>[];
+        final sheet =
+            (look.characterSheetId != null
+                ? sheets.where((s) => s.id == look.characterSheetId).firstOrNull
+                : null) ??
+            await characters?.activeReady();
         identityNote = sheet?.note;
         final sheetBytes = sheet?.assetId != null
             ? await media.readBytes(sheet!.assetId!)
@@ -992,6 +1023,8 @@ class LookRepository {
       }
 
       final result = await client.pollPipelineJob(jobId);
+      // Guard against recreating a look deleted or reset while generating.
+      if (await _findLook(look.id) == null) return;
       final pngBytes = base64Decode(result['pngBase64'] as String);
       final feedBytes = base64Decode(result['feedWebpBase64'] as String);
       final assetId = newIdempotencyKey();
@@ -1034,6 +1067,7 @@ class LookRepository {
   }
 
   Future<void> _markFailed(Look look, String category) async {
+    if (await _findLook(look.id) == null) return;
     final failed = Look(
       id: look.id,
       kind: look.kind,

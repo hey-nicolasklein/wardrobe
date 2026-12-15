@@ -79,7 +79,7 @@ async function stop(): Promise<void> {
   if (stopping) return;
   stopping = true;
   server.close();
-  pipeline.dispose();
+  await pipeline.shutdown();
   await database.end();
   await shutdownTracing();
 }

@@ -77,6 +77,8 @@ type JobEntry = {
   error?: ApiError;
   charged: boolean;
   finishedAtMs?: number;
+  fetchedAtMs?: number;
+  controller?: AbortController;
 };
 
 function mapPipelineError(error: unknown): ApiError {
@@ -84,8 +86,8 @@ function mapPipelineError(error: unknown): ApiError {
     if (error.category === 'moderation') {
       return {
         category: 'moderation',
-        code: 'moderation-rejected',
-        message: error.message,
+        code: 'moderation',
+        message: 'This image could not be generated due to safety guidelines.',
         retryable: false,
       };
     }
@@ -93,22 +95,22 @@ function mapPipelineError(error: unknown): ApiError {
       return {
         category: 'capacity',
         code: error.category,
-        message: error.message,
-        retryable: error.retryable,
+        message: 'The generation service is busy. Please try again shortly.',
+        retryable: true,
       };
     }
     if (error.category === 'validation') {
       return {
         category: 'validation',
         code: 'provider-validation',
-        message: error.message,
+        message: 'The generation request could not be processed.',
         retryable: error.retryable,
       };
     }
     return {
       category: 'transient-provider',
       code: error.category,
-      message: error.message,
+      message: 'The generation service is temporarily unavailable.',
       retryable: error.retryable,
     };
   }
@@ -116,24 +118,29 @@ function mapPipelineError(error: unknown): ApiError {
     return {
       category: error.category === 'chroma-validation' ? 'transient-provider' : 'validation',
       code: error.category,
-      message: error.message,
+      message:
+        error.category === 'chroma-validation'
+          ? 'The generated cutout background was not uniform. Please retry.'
+          : 'The image could not be processed.',
       retryable: error.category === 'chroma-validation',
     };
   }
   return {
     category: 'internal',
     code: 'pipeline-failed',
-    message: error instanceof Error ? error.message : 'Pipeline execution failed.',
+    message: 'Generation failed. Please try again.',
     retryable: true,
   };
 }
 
 export class PipelineManager {
   private readonly jobs = new Map<string, JobEntry>();
+  private readonly reservedSlots = new Map<string, number>();
   private readonly detectionModel: string;
   private readonly pricing: CatalogPricing;
   private readonly requestTimeoutMs: number;
   private readonly completedTtlMs: number;
+  private readonly fetchedGraceMs = 60_000;
   private readonly sweepTimer: ReturnType<typeof setInterval> | null;
 
   constructor(
@@ -157,26 +164,54 @@ export class PipelineManager {
 
   dispose(): void {
     if (this.sweepTimer) clearInterval(this.sweepTimer);
+    for (const entry of this.jobs.values()) {
+      entry.controller?.abort();
+    }
     this.jobs.clear();
+    this.reservedSlots.clear();
+  }
+
+  /**
+   * Aborts any active jobs and refunds unsettled paid charges before closing
+   * the database pool during graceful shutdown.
+   */
+  async shutdown(): Promise<void> {
+    if (this.sweepTimer) clearInterval(this.sweepTimer);
+    const refunds: Promise<void>[] = [];
+    for (const entry of this.jobs.values()) {
+      entry.controller?.abort();
+      if (entry.charged && (entry.status === 'queued' || entry.status === 'running')) {
+        refunds.push(
+          refundPipelineJob(this.database, entry.jobId).catch((err) => {
+            console.error(`Shutdown refund failed for job ${entry.jobId}:`, err);
+          }),
+        );
+      }
+    }
+    await Promise.allSettled(refunds);
+    this.jobs.clear();
+    this.reservedSlots.clear();
   }
 
   sweepExpired(nowMs: number = Date.now()): number {
     let evicted = 0;
     for (const [jobId, entry] of this.jobs.entries()) {
-      if (
-        (entry.status === 'completed' || entry.status === 'failed') &&
-        entry.finishedAtMs !== undefined &&
-        nowMs - entry.finishedAtMs >= this.completedTtlMs
-      ) {
-        this.jobs.delete(jobId);
-        evicted += 1;
+      if (entry.status === 'completed' || entry.status === 'failed') {
+        const expiredByTtl =
+          entry.finishedAtMs !== undefined && nowMs - entry.finishedAtMs >= this.completedTtlMs;
+        const expiredByFetch =
+          entry.fetchedAtMs !== undefined && nowMs - entry.fetchedAtMs >= this.fetchedGraceMs;
+        if (expiredByTtl || expiredByFetch) {
+          this.jobs.delete(jobId);
+          evicted += 1;
+        }
       }
     }
     return evicted;
   }
 
   activeJobCount(accountId: string): number {
-    let count = 0;
+    let count = this.reservedSlots.get(accountId) ?? 0;
     for (const entry of this.jobs.values()) {
       if (
         entry.accountId === accountId &&
@@ -189,8 +224,9 @@ export class PipelineManager {
   }
 
   /**
-   * Returns job status scoped to [accountId]. Completed and failed jobs are
-   * evicted from RAM immediately after being fetched once.
+   * Returns job status scoped to [accountId]. Completed and failed jobs remain
+   * briefly replayable (60s grace window) so a dropped HTTP response does not
+   * lose a paid result; clients may also call [ackJob] to evict immediately.
    */
   getJob(accountId: string, jobId: string): PipelineJobStatusResponse | null {
     this.sweepExpired();
@@ -198,7 +234,7 @@ export class PipelineManager {
     if (!entry || entry.accountId !== accountId) return null;
 
     if (entry.status === 'completed') {
-      this.jobs.delete(jobId);
+      entry.fetchedAtMs ??= Date.now();
       return {
         jobId: entry.jobId,
         kind: entry.kind,
@@ -207,7 +243,7 @@ export class PipelineManager {
       };
     }
     if (entry.status === 'failed') {
-      this.jobs.delete(jobId);
+      entry.fetchedAtMs ??= Date.now();
       return {
         jobId: entry.jobId,
         kind: entry.kind,
@@ -222,18 +258,39 @@ export class PipelineManager {
     };
   }
 
+  /** Explicitly evicts a completed or failed job from RAM once the client persisted it. */
+  ackJob(accountId: string, jobId: string): boolean {
+    const entry = this.jobs.get(jobId);
+    if (!entry || entry.accountId !== accountId) return false;
+    if (entry.status !== 'completed' && entry.status !== 'failed') return false;
+    this.jobs.delete(jobId);
+    return true;
+  }
+
   private async enqueue<T>(
     accountId: string,
     kind: PipelineJobKind,
     work: (signal: AbortSignal) => Promise<T>,
   ): Promise<string> {
+    // Reserve a slot synchronously BEFORE awaiting Postgres so simultaneous
+    // submissions cannot bypass maxActiveJobsPerAccount.
+    const priorActive = this.activeJobCount(accountId);
+    this.reservedSlots.set(accountId, (this.reservedSlots.get(accountId) ?? 0) + 1);
+
     const jobId = randomUUID();
-    const charged = await chargePipelineJob(this.database, {
-      accountId,
-      jobId,
-      kind,
-      activeJobCount: this.activeJobCount(accountId),
-    });
+    let charged = false;
+    try {
+      charged = await chargePipelineJob(this.database, {
+        accountId,
+        jobId,
+        kind,
+        activeJobCount: priorActive,
+      });
+    } finally {
+      const remaining = (this.reservedSlots.get(accountId) ?? 1) - 1;
+      if (remaining <= 0) this.reservedSlots.delete(accountId);
+      else this.reservedSlots.set(accountId, remaining);
+    }
 
     const entry: JobEntry = {
       jobId,
@@ -244,7 +301,6 @@ export class PipelineManager {
     };
     this.jobs.set(jobId, entry);
 
-    // Kick off in memory without blocking the 202 response.
     queueMicrotask(() => {
       void this.run(entry, work);
     });
@@ -255,6 +311,7 @@ export class PipelineManager {
   private async run<T>(entry: JobEntry, work: (signal: AbortSignal) => Promise<T>): Promise<void> {
     entry.status = 'running';
     const controller = new AbortController();
+    entry.controller = controller;
     const timer = setTimeout(() => controller.abort(), this.requestTimeoutMs);
     try {
       const result = await work(controller.signal);
@@ -271,6 +328,7 @@ export class PipelineManager {
         });
       }
     } finally {
+      entry.controller = undefined;
       clearTimeout(timer);
     }
   }

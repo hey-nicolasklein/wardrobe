@@ -18,7 +18,7 @@
   "missingSession": "Private access unavailable",
   "missingSessionBody": "The server did not provide private access. Check the personal account configuration on the server.",
   "incompatible": "Unsupported server version",
-  "incompatibleBody": "This app requires FORM contract 5. Version information is missing or the server uses a different version.",
+  "incompatibleBody": "This app requires FORM contract 6. Version information is missing or the server uses a different version.",
   "rejected": "Access denied",
   "rejectedBody": "The server rejected the request. Check the server configuration.",
   "configurationRequired": "Configure your server",

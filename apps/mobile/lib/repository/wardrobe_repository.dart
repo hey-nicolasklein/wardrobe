@@ -302,7 +302,7 @@ class WardrobeRepository {
           'feedback': feedback,
         }),
       };
-      if (feedback != null && current.currentImage != null) {
+      if (current.currentImage != null) {
         final prevBytes = await media.readBytes(
           current.currentImage!.transparentAssetId,
         );
@@ -399,6 +399,7 @@ class WardrobeRepository {
         previewBytes,
         extension: 'webp',
       );
+      await media.delete(latest.wardrobeItem.previewIdentity);
 
       await _saveDetail(
         ItemDetail(

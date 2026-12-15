@@ -52,6 +52,12 @@ export type AppDependencies = {
 };
 
 const maxUploadBytes = 20 * 1024 * 1024; // 20 MB per uploaded file
+const maxAggregateUploadBytes = 50 * 1024 * 1024; // 50 MB total multipart body
+
+function isBodyTooLarge(context: Context): boolean {
+  const length = Number(context.req.header('Content-Length'));
+  return Number.isFinite(length) && length > maxAggregateUploadBytes;
+}
 
 function errorPayload(
   category: ApiError['category'],
@@ -340,6 +346,11 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
         errorPayload('internal', 'pipeline-unavailable', 'AI pipeline is not configured.'),
         503,
       );
+    if (isBodyTooLarge(context))
+      return context.json(
+        errorPayload('validation', 'payload-too-large', 'Upload exceeds maximum size.'),
+        413,
+      );
     const form = await context.req.formData().catch(() => null);
     if (!form)
       return context.json(
@@ -373,6 +384,11 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
       return context.json(
         errorPayload('internal', 'pipeline-unavailable', 'AI pipeline is not configured.'),
         503,
+      );
+    if (isBodyTooLarge(context))
+      return context.json(
+        errorPayload('validation', 'payload-too-large', 'Upload exceeds maximum size.'),
+        413,
       );
     const form = await context.req.formData().catch(() => null);
     if (!form)
@@ -418,6 +434,11 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
       return context.json(
         errorPayload('internal', 'pipeline-unavailable', 'AI pipeline is not configured.'),
         503,
+      );
+    if (isBodyTooLarge(context))
+      return context.json(
+        errorPayload('validation', 'payload-too-large', 'Upload exceeds maximum size.'),
+        413,
       );
     const form = await context.req.formData().catch(() => null);
     if (!form)
@@ -495,6 +516,11 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
       return context.json(
         errorPayload('internal', 'pipeline-unavailable', 'AI pipeline is not configured.'),
         503,
+      );
+    if (isBodyTooLarge(context))
+      return context.json(
+        errorPayload('validation', 'payload-too-large', 'Upload exceeds maximum size.'),
+        413,
       );
     const form = await context.req.formData().catch(() => null);
     if (!form)
@@ -575,6 +601,22 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
         404,
       );
     return context.json(job);
+  });
+
+  app.delete('/v1/pipeline/jobs/:jobId', async (context) => {
+    const authenticated = await currentSession(context);
+    if (!authenticated)
+      return context.json(
+        errorPayload('authentication', 'authentication-required', 'Session required.'),
+        401,
+      );
+    if (!pipeline)
+      return context.json(
+        errorPayload('internal', 'pipeline-unavailable', 'AI pipeline is not configured.'),
+        503,
+      );
+    pipeline.ackJob(authenticated.session.id, context.req.param('jobId'));
+    return context.body(null, 204);
   });
 
   return app;

@@ -113,6 +113,8 @@ class FormApi {
 
   /// Polls `GET v1/pipeline/jobs/<jobId>` until the stateless pipeline job
   /// finishes and returns its result payload, or throws [FormApiException].
+  /// Retries transient network errors up to 3 times and acknowledges completed
+  /// jobs with `DELETE` so the server can evict them from RAM immediately.
   Future<Map<String, dynamic>> pollPipelineJob(
     String jobId, {
     Duration interval = const Duration(seconds: 2),
@@ -120,17 +122,36 @@ class FormApi {
     bool Function()? canContinue,
   }) async {
     final deadline = DateTime.now().add(timeout);
+    var consecutiveTransient = 0;
     while (true) {
       if (canContinue != null && !canContinue()) {
         throw const FormApiException(ApiFailure.unavailable);
       }
-      final response = await request('v1/pipeline/jobs/$jobId');
+      final Map<String, dynamic> response;
+      try {
+        response = await request('v1/pipeline/jobs/$jobId');
+        consecutiveTransient = 0;
+      } on FormApiException catch (error) {
+        if (error.failure == ApiFailure.unavailable &&
+            consecutiveTransient < 3 &&
+            DateTime.now().isBefore(deadline)) {
+          consecutiveTransient++;
+          await Future<void>.delayed(interval);
+          continue;
+        }
+        rethrow;
+      }
       final status = response['status'];
       if (status == 'completed') {
         final result = response['result'];
         if (result is! Map<String, dynamic>) {
           throw const FormApiException(ApiFailure.incompatible);
         }
+        unawaited(
+          request('v1/pipeline/jobs/$jobId', method: 'DELETE').catchError(
+            (Object _) => const <String, dynamic>{},
+          ),
+        );
         return result;
       }
       if (status == 'failed') {
@@ -138,6 +159,11 @@ class FormApi {
         final code = error is Map<String, dynamic> && error['code'] is String
             ? error['code'] as String
             : 'pipeline-failed';
+        unawaited(
+          request('v1/pipeline/jobs/$jobId', method: 'DELETE').catchError(
+            (Object _) => const <String, dynamic>{},
+          ),
+        );
         throw FormApiException(ApiFailure.rejected, code: code);
       }
       if (status != 'queued' && status != 'running') {

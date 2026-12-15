@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
+  assertFixtureTarget,
   authenticateSession,
   chargePipelineJob,
   checkDependencies,
@@ -30,6 +31,7 @@ import {
 const runIntegration = process.env.FORM_RUN_SERVICE_INTEGRATION === 'true';
 
 test('stateless service integration: migrations, auth, credits, refunds, costs', { skip: !runIntegration }, async () => {
+  assertFixtureTarget();
   const database = createDatabase(readDatabaseConfig());
   try {
     await migrateDatabase(database);
