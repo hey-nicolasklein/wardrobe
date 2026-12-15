@@ -212,3 +212,24 @@ a Create Look flow that explains missing pieces instead of failing.
 - The build reached `VALID` about three minutes after upload and reports
   `IN_BETA_TESTING` for internal testers, with German **What to Test** notes.
 - Installation of build 6 on the physical phone has not been observed.
+
+## Release on 2026-12-15, build 7
+
+Released **0.1.0 (7)** to **Internal** from `feat/stateless-pipeline` at `a8e7c81`.
+It migrates FORM to local-first on-device storage (Drift SQLite + protected
+app-support media) backed by the stateless AI pipeline (contract version 6).
+
+- Pre-migration backup taken on stargate at
+  `/home/Nicolas/backups/form-production/pre-stateless-migration/20261215T145603Z`
+  (`postgres.dump` 441 KB, `object-storage.tar.gz` 391 MB).
+- Backend deployed to stargate first as `a8e7c81.145703` (`web` + `api`, retiring
+  `worker` and `object-storage`); `/v1/meta` reports contract version 6 and
+  `/health/ready` reports `{"status":"ready","database":"up"}`.
+- App Store Connect listed builds 1 to 6 before the upload, so 7 was unused.
+- The pipeline ran unattended (`npm run release:testflight -- --build-number 7`)
+  and uploaded with the team API key from `.secrets/`.
+- Build `0.1.0 (7)` (`04ca742b-991c-4016-9aa8-fe7ae224a97b`) reached `VALID` in
+  about three minutes, German **What to Test** notes were saved, and it is
+  assigned to **Internal** (`IN_BETA_TESTING`) with Nicolas's existing tester
+  account (`nicolasklein1998@gmail.com`). Installation on the physical phone has
+  not been observed.
