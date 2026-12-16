@@ -31,6 +31,7 @@ import 'package:form_mobile/repository/personal_repository.dart';
 import 'package:form_mobile/repository/preferences_repository.dart';
 import 'package:form_mobile/repository/server_repository.dart';
 import 'package:form_mobile/repository/wardrobe_repository.dart';
+import 'package:form_mobile/repository/weather_repository.dart';
 import 'package:form_mobile/services/app_database.dart';
 import 'package:form_mobile/services/form_api.dart';
 import 'package:form_mobile/services/look_output_service.dart';
@@ -176,6 +177,10 @@ Future<void> bootstrap(
   runApp(
     MultiRepositoryProvider(
       providers: [
+        RepositoryProvider<WeatherRepository>(
+          create: (_) => WeatherRepository(database),
+          dispose: (weather) => weather.close(),
+        ),
         RepositoryProvider<MediaRepository>.value(value: media),
         RepositoryProvider<LookRepository>(
           create: (_) => lookRepository,

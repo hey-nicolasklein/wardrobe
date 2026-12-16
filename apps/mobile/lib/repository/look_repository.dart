@@ -5,10 +5,12 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:form_mobile/features/feed/look_commands.dart';
 import 'package:form_mobile/models/look.dart';
+import 'package:form_mobile/models/look_weather.dart';
 import 'package:form_mobile/repository/character_sheet_repository.dart';
 import 'package:form_mobile/repository/look_collection_repository.dart';
 import 'package:form_mobile/repository/look_json.dart';
 import 'package:form_mobile/repository/media_repository.dart';
+import 'package:form_mobile/repository/proposal_pool.dart';
 import 'package:form_mobile/repository/wardrobe_repository.dart';
 import 'package:form_mobile/services/app_database.dart';
 import 'package:form_mobile/services/form_api.dart';
@@ -169,7 +171,11 @@ class LookRepository {
     final existing = await tryOnBases();
     await database.setPreference(
       _tryOnKey,
-      jsonEncode([assetId, for (final id in existing) if (id != assetId) id]),
+      jsonEncode([
+        assetId,
+        for (final id in existing)
+          if (id != assetId) id,
+      ]),
     );
     return assetId;
   }
@@ -178,7 +184,10 @@ class LookRepository {
     final existing = await tryOnBases();
     await database.setPreference(
       _tryOnKey,
-      jsonEncode([for (final id in existing) if (id != assetId) id]),
+      jsonEncode([
+        for (final id in existing)
+          if (id != assetId) id,
+      ]),
     );
     // Keep file if still referenced by a finished try-on look.
     final used = (await cached()).any((c) => c.look.baseAssetId == assetId);
@@ -379,23 +388,28 @@ class LookRepository {
     List<String> excludedItemIds = const [],
     List<String> discardLookIds = const [],
   }) async {
-    final client = api;
-    if (client == null) throw const FormApiException(ApiFailure.unavailable);
+    final weather = body['weather'] as LookWeather?;
     final exactItemIds =
         (body['exactItemIds'] as List<dynamic>?)?.cast<String>() ?? const [];
     final categories =
         (body['categories'] as List<dynamic>?)?.cast<String>() ?? const [];
+    final quick = body['allowLocal'] == true;
     final deliberate = exactItemIds.isNotEmpty || categories.isNotEmpty;
     final items = await wardrobe?.cached() ?? const <CachedItem>[];
-    final readyItems = items
-        .where(
-          (c) =>
-              (deliberate
-                  ? c.item.state != 'archived'
-                  : c.item.state == 'owning') &&
-              c.item.currentShelfImageVersionId != null,
-        )
-        .toList();
+    final eligible = [
+      for (final entry in items)
+        if (entry.item.state != 'archived' &&
+            (entry.item.state == 'owning' ||
+                exactItemIds.contains(entry.item.id) ||
+                (!quick && deliberate)) &&
+            entry.item.currentShelfImageVersionId != null &&
+            (!excludedItemIds.contains(entry.item.id) ||
+                exactItemIds.contains(entry.item.id)))
+          entry.item,
+    ];
+    final readyItems = weather == null
+        ? eligible
+        : weatherCandidates(eligible, weather, exactItemIds);
     if (readyItems.isEmpty) {
       throw const FormApiException(
         ApiFailure.rejected,
@@ -408,101 +422,129 @@ class LookRepository {
         ? existingOpen.where((l) => !discardLookIds.contains(l.id)).toList()
         : <Look>[];
 
-    final recentLooks = (await cached())
-        .where((c) => c.look.isReady)
-        .take(12)
-        .map(
-          (c) => {
-            'itemIds': c.look.wardrobeItemIds,
-            'concept': c.look.concept?.toJson(),
-          },
-        )
-        .toList();
-
-    final likedOutfits = <Map<String, dynamic>>[];
-    if (collections != null) {
-      final byLookId = {
-        for (final c in await cached()) c.look.id: c.look,
-      };
-      final byItemId = {
-        for (final c in readyItems) c.item.id: c.item,
-      };
-      for (final collection in await collections!.cached()) {
-        for (final lid in collection.lookIds.take(10)) {
-          final look = byLookId[lid];
-          if (look == null) continue;
-          final outfit = <Map<String, dynamic>>[];
-          for (final iid in look.wardrobeItemIds) {
-            final item = byItemId[iid];
-            if (item == null) continue;
-            outfit.add({
-              'name': item.metadata.name,
-              'category': item.metadata.category,
-              'colors': item.metadata.colors,
-              if (item.traits != null)
-                'traits': {
-                  'warmth': item.traits!.warmth,
-                  'kind': item.traits!.kind,
-                  'formality': item.traits!.formality,
-                },
-            });
-          }
-          if (outfit.isNotEmpty) {
-            likedOutfits.add({
-              'collection': collection.name,
-              'outfit': outfit,
-            });
-          }
-        }
-      }
-    }
-
     final style = (body['style'] as String?) ?? 'candid';
     final completion = (body['completion'] as String?) ?? 'wardrobe';
     final occasion = body['occasion'] as String?;
 
-    final submitted = await client.request(
-      'v1/pipeline/propose-looks',
-      method: 'POST',
-      data: {
-        'candidates': [
-          for (final entry in readyItems)
-            {
-              'id': entry.item.id,
-              'metadata': entry.item.metadata.toJson(),
-              if (entry.item.traits != null) ...{
-                'warmth': entry.item.traits!.warmth,
-                'kind': entry.item.traits!.kind,
-                'formality': entry.item.traits!.formality,
+    Future<List<dynamic>> request() async {
+      final client = api;
+      if (client == null || body['offline'] == true) {
+        throw const FormApiException(ApiFailure.unavailable);
+      }
+      final history = await cached();
+      final recentLooks = history
+          .where((c) => c.look.isReady)
+          .take(12)
+          .map(
+            (c) => {
+              'itemIds': c.look.wardrobeItemIds,
+              'concept': c.look.concept?.toJson(),
+            },
+          )
+          .toList();
+
+      final likedOutfits = <Map<String, dynamic>>[];
+      if (collections != null) {
+        final byLookId = {
+          for (final c in history) c.look.id: c.look,
+        };
+        final byItemId = {
+          for (final c in readyItems) c.id: c,
+        };
+        for (final collection in await collections!.cached()) {
+          for (final lid in collection.lookIds.take(10)) {
+            final look = byLookId[lid];
+            if (look == null) continue;
+            final outfit = <Map<String, dynamic>>[];
+            for (final iid in look.wardrobeItemIds) {
+              final item = byItemId[iid];
+              if (item == null) continue;
+              outfit.add({
+                'name': item.metadata.name,
+                'category': item.metadata.category,
+                'colors': item.metadata.colors,
+                if (item.traits != null)
+                  'traits': {
+                    'warmth': item.traits!.warmth,
+                    'kind': item.traits!.kind,
+                    'formality': item.traits!.formality,
+                  },
+              });
+            }
+            if (outfit.isNotEmpty) {
+              likedOutfits.add({
+                'collection': collection.name,
+                'outfit': outfit,
+              });
+            }
+          }
+        }
+      }
+
+      final submitted = await client.request(
+        'v1/pipeline/propose-looks',
+        method: 'POST',
+        data: {
+          'candidates': [
+            for (final entry in readyItems)
+              {
+                'id': entry.id,
+                'metadata': entry.metadata.toJson(),
+                if (entry.traits != null) ...{
+                  'warmth': entry.traits!.warmth,
+                  'kind': entry.traits!.kind,
+                  'formality': entry.traits!.formality,
+                },
+                'createdAt': entry.createdAt.toUtc().toIso8601String(),
               },
-              'createdAt': entry.item.createdAt.toUtc().toIso8601String(),
-            },
-        ],
-        'exactItemIds': exactItemIds,
-        'categories': categories,
-        'occasion': occasion,
-        'style': style,
-        'completion': completion,
-        'count': count,
-        'excludedItemIds': excludedItemIds,
-        'recentLooks': recentLooks,
-        'siblingLooks': [
-          for (final s in keptOpen)
-            {
-              'itemIds': s.wardrobeItemIds,
-              'concept': s.concept?.toJson(),
-            },
-        ],
-        'likedOutfits': likedOutfits.take(40).toList(),
-        'shotWeights': await shotWeights(),
-      },
-    );
-    final jobId = submitted['jobId'] as String?;
-    if (jobId == null || jobId.isEmpty) {
-      throw const FormApiException(ApiFailure.incompatible);
+          ],
+          'exactItemIds': exactItemIds,
+          'categories': [
+            ...categories,
+            if (weather != null)
+              ?layerCategory(readyItems, weather, exactItemIds),
+          ],
+          'occasion': occasion,
+          'style': style,
+          'completion': completion,
+          'count': count,
+          'excludedItemIds': excludedItemIds,
+          'recentLooks': recentLooks,
+          'siblingLooks': [
+            for (final s in keptOpen)
+              {
+                'itemIds': s.wardrobeItemIds,
+                'concept': s.concept?.toJson(),
+              },
+          ],
+          'likedOutfits': likedOutfits.take(40).toList(),
+          'shotWeights': await shotWeights(),
+        },
+      );
+      final jobId = submitted['jobId'] as String?;
+      if (jobId == null || jobId.isEmpty) {
+        throw const FormApiException(ApiFailure.incompatible);
+      }
+      final result = await client.pollPipelineJob(jobId);
+      return result['proposals'] as List<dynamic>? ?? const [];
     }
-    final result = await client.pollPipelineJob(jobId);
-    final rawProposals = result['proposals'] as List<dynamic>? ?? const [];
+
+    late final List<dynamic> rawProposals;
+    try {
+      rawProposals = await request();
+    } on FormApiException catch (error) {
+      if (error.failure != ApiFailure.unavailable || !quick) {
+        rethrow;
+      }
+      rawProposals = localProposals(
+        pool: readyItems,
+        exact: exactItemIds,
+        weather: weather,
+        occasion: occasion,
+        count: count,
+        recent: keptOpen.expand((look) => look.wardrobeItemIds),
+      );
+    }
     final now = DateTime.now().toUtc();
     final created = <Look>[
       for (final raw in rawProposals.cast<Map<String, dynamic>>())
@@ -551,6 +593,7 @@ class LookRepository {
     List<String> keep = const [],
     List<String> exclude = const [],
     List<String> except = const [],
+    LookWeather? weather,
   }) async {
     final open = await proposals();
     final items = await wardrobe?.cached() ?? const <CachedItem>[];
@@ -561,6 +604,10 @@ class LookRepository {
           (i) => i.state != 'archived' && i.currentShelfImageVersionId != null,
         )
         .toList();
+
+    if (weather != null) {
+      pool.sort((a, b) => weather.score(b).compareTo(weather.score(a)));
+    }
 
     bool sameSlot(String a, String b) {
       if (a == b) return true;
