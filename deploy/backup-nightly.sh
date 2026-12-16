@@ -3,10 +3,8 @@
 #
 #   30 3 * * * cd ~/dev/wardrobe-studio && ./deploy/backup-nightly.sh >> ~/backups/form-production/nightly.log 2>&1
 #
-# Writes one full backup through backup.sh, so restore.sh can use it as is, and
-# keeps only the newest FORM_BACKUP_KEEP (default 3). It skips the run when the
-# volume has less than FORM_BACKUP_MIN_FREE_GB (default 20) free, so backups
-# never fill the disk.
+# Writes one full backup through backup.sh and keeps only the newest
+# FORM_BACKUP_KEEP (default 3). Skips when free space is below FORM_BACKUP_MIN_FREE_GB.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -23,11 +21,10 @@ if (( free_gb < min_free_gb )); then
   exit 1
 fi
 
-# A run that failed halfway leaves a folder without both files. It must not
-# count as one of the backups we keep.
+# A run that failed halfway leaves a folder without postgres.dump.
 for dir in "$target"/*/; do
   [[ -d "$dir" ]] || continue
-  if [[ ! -f "$dir/postgres.dump" || ! -f "$dir/object-storage.tar.gz" ]]; then
+  if [[ ! -f "$dir/postgres.dump" ]]; then
     rm -rf "$dir"
   fi
 done

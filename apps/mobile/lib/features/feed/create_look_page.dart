@@ -5,14 +5,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:form_mobile/app/form_tokens.dart';
+import 'package:form_mobile/features/feed/feed_cubit.dart';
 import 'package:form_mobile/features/feed/feed_domain.dart';
 import 'package:form_mobile/features/feed/feed_presentation.dart';
+import 'package:form_mobile/features/feed/look_forecast.dart';
 import 'package:form_mobile/features/feed/occasion_tile.dart';
 import 'package:form_mobile/features/wardrobe/wardrobe_cubit.dart';
 import 'package:form_mobile/generated/locale_keys.g.dart';
+import 'package:form_mobile/models/look_weather.dart';
 import 'package:form_mobile/models/wardrobe.dart';
 import 'package:form_mobile/repository/look_repository.dart';
 import 'package:form_mobile/repository/wardrobe_repository.dart';
+import 'package:form_mobile/repository/weather_repository.dart';
 import 'package:form_mobile/services/form_api.dart';
 import 'package:form_mobile/utils/idempotency_key.dart';
 import 'package:form_mobile/widgets/cached_media.dart';
@@ -39,8 +43,7 @@ const _categoryOrder = [
   'accessory',
 ];
 
-/// "Create look", looking forward: what it is for, which pieces have to be
-/// in it, then a swipe deck of free proposals. Both steps can be skipped.
+/// One-tap suggestions with optional occasion, forecast and anchor pieces.
 class CreateLookPage extends StatefulWidget {
   const CreateLookPage({
     this.occasion,
@@ -60,10 +63,12 @@ class CreateLookPage extends StatefulWidget {
 
 class _CreateLookPageState extends State<CreateLookPage> {
   final _note = TextEditingController();
-  var _step = 0;
+  LookWeather? _weather;
+  var _showNote = false;
   late String? _occasion = widget.occasion;
-  late bool _occasionPicked = widget.occasion != null;
-  late final List<String> _mustHaves = [...widget.itemIds.take(maxMustHaves)];
+  late final List<String> _mustHaves = [
+    ...widget.itemIds.toSet().take(maxMustHaves),
+  ];
   var _starting = false;
   ApiFailure? _failure;
 
@@ -73,13 +78,8 @@ class _CreateLookPageState extends State<CreateLookPage> {
     super.dispose();
   }
 
-  void _toPieces() {
-    FocusScope.of(context).unfocus();
-    unawaited(HapticFeedback.selectionClick());
-    setState(() => _step = 1);
-  }
-
   void _toggle(String id) {
+    if (_starting) return;
     unawaited(HapticFeedback.selectionClick());
     setState(() {
       if (!_mustHaves.remove(id) && _mustHaves.length < maxMustHaves) {
@@ -89,6 +89,8 @@ class _CreateLookPageState extends State<CreateLookPage> {
   }
 
   Future<void> _start() async {
+    if (_starting) return;
+    FocusScope.of(context).unfocus();
     final records = context.read<WardrobeCubit>().state.items;
     if (records == null) return;
     final eligibleIds = eligibleComposerItems(
@@ -100,6 +102,9 @@ class _CreateLookPageState extends State<CreateLookPage> {
     final note = _note.text.trim();
     final body = <String, dynamic>{
       'exactItemIds': [..._mustHaves],
+      'allowLocal': true,
+      'offline': context.read<FeedCubit?>()?.state.online == false,
+      if (_weather != null) 'weather': _weather,
       'categories': <String>[],
       'occasion': _occasion,
       'style': 'candid',
@@ -138,7 +143,6 @@ class _CreateLookPageState extends State<CreateLookPage> {
     final eligibleIds = eligibleComposerItems(
       wardrobe.items!,
     ).map((item) => item.id).toSet();
-    _mustHaves.retainWhere(eligibleIds.contains);
     final preparingPreselection = wardrobe.items!.any(
       (record) =>
           widget.itemIds.contains(record.item.id) &&
@@ -159,247 +163,197 @@ class _CreateLookPageState extends State<CreateLookPage> {
             : const FirstPiecesInvitation(),
       );
     }
+    _mustHaves.retainWhere(eligibleIds.contains);
     final blocked = proposalBlockKey(wardrobe.items!, selectedIds: _mustHaves);
-    return PopScope(
-      canPop: _step == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _step = 0);
-      },
-      child: FormSheet(
-        title: context.tr(LocaleKeys.createLook),
-        scrollable: false,
-        leading: _step == 1
-            ? IconButton(
-                onPressed: () => setState(() => _step = 0),
-                tooltip: context.tr(LocaleKeys.composerBack),
-                style: IconButton.styleFrom(backgroundColor: FormTokens.field),
-                icon: const Icon(Icons.arrow_back),
-              )
-            : null,
-        footer: _step == 0
-            ? Row(
-                spacing: 12,
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        _occasion = null;
-                        _occasionPicked = false;
-                        _note.clear();
-                        _toPieces();
-                      },
-                      child: Text(context.tr(LocaleKeys.createSkip)),
-                    ),
+    final items = eligibleComposerItems(wardrobe.items!);
+    final weather = _weather;
+    final scores = {
+      for (final item in items) item.id: weather?.score(item) ?? 0,
+    };
+    items.sort((a, b) {
+      final match = scores[b.id]!.compareTo(scores[a.id]!);
+      if (match != 0) return match;
+      final category = _categoryOrder
+          .indexOf(a.metadata.category)
+          .compareTo(_categoryOrder.indexOf(b.metadata.category));
+      return category != 0 ? category : b.createdAt.compareTo(a.createdAt);
+    });
+    // Give the first row a mix of pieces even in a wardrobe full of coats.
+    if (weather != null) {
+      final seen = <String>{};
+      final first = items
+          .where((item) {
+            final slot = switch (item.metadata.category) {
+              'jacket' || 'coat' => 'outer',
+              'pants' || 'skirt' => 'lower',
+              final category => category,
+            };
+            return scores[item.id]! > 0 && seen.add(slot);
+          })
+          .take(4)
+          .toList();
+      items
+        ..removeWhere(first.contains)
+        ..insertAll(0, first);
+    }
+    final motion = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : FormTokens.quick;
+    final heading = FormTokens.heading.copyWith(fontSize: 22);
+    return FormSheet(
+      title: context.tr(LocaleKeys.createLook),
+      footer: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        spacing: 8,
+        children: [
+          if (blocked != null) ...[
+            FormNotice(text: context.tr(blocked)),
+            OutlinedButton(
+              onPressed: () => context.push('/wardrobe/intake'),
+              child: Text(context.tr(LocaleKeys.looksAddPiece)),
+            ),
+          ],
+          if (_failure != null)
+            FormNotice(text: apiFailureText(context, _failure!), error: true),
+          LookResize(
+            child: _mustHaves.isEmpty
+                ? const SizedBox.shrink()
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    spacing: 8,
+                    children: [
+                      for (final id in _mustHaves)
+                        _PickedPiece(
+                          key: ValueKey(id),
+                          item: items.firstWhere((item) => item.id == id),
+                          onRemove: () => _toggle(id),
+                        ),
+                    ],
                   ),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _toPieces,
-                      child: Text(context.tr(LocaleKeys.createNext)),
+          ),
+          FilledButton(
+            onPressed: _starting || blocked != null ? null : _start,
+            child: AnimatedSwitcher(
+              duration: motion,
+              child: _starting
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Text(
+                      context.tr(
+                        _mustHaves.isEmpty
+                            ? LocaleKeys.createShowAll
+                            : LocaleKeys.createShowAround,
+                      ),
+                      key: ValueKey(_mustHaves.isEmpty),
                     ),
+            ),
+          ),
+          Text(
+            context.tr(LocaleKeys.createFree),
+            textAlign: TextAlign.center,
+            style: FormTokens.small,
+          ),
+        ],
+      ),
+      slivers: [
+        SliverToBoxAdapter(
+          child: AbsorbPointer(
+            absorbing: _starting,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (context.read<WeatherRepository?>() case final repository?)
+                  LookForecast(
+                    repository: repository,
+                    onChange: (value) => setState(() => _weather = value),
                   ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: 10,
-                children: [
-                  if (blocked != null) ...[
-                    FormNotice(text: context.tr(blocked)),
-                    OutlinedButton(
-                      onPressed: () => context.push('/wardrobe/intake'),
-                      child: Text(context.tr(LocaleKeys.looksAddPiece)),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        context.tr(LocaleKeys.createOccasionTitle),
+                        style: heading,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: context.tr(LocaleKeys.createNoteHint),
+                      onPressed: () => setState(() => _showNote = !_showNote),
+                      icon: Icon(
+                        _showNote
+                            ? Icons.expand_less
+                            : _note.text.isEmpty
+                            ? Icons.edit_outlined
+                            : Icons.edit,
+                        size: 20,
+                      ),
                     ),
                   ],
-                  if (_failure != null)
-                    FormNotice(
-                      text: apiFailureText(context, _failure!),
-                      error: true,
-                    ),
-                  FilledButton(
-                    onPressed: _starting || blocked != null
-                        ? null
-                        : () => unawaited(_start()),
-                    child: _starting
-                        ? const SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Text(
-                            context.tr(
-                              _mustHaves.isEmpty
-                                  ? LocaleKeys.createShowAll
-                                  : LocaleKeys.createShowAround,
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  spacing: 8,
+                  children: [
+                    for (final preset in occasionPresets)
+                      Expanded(
+                        child: OccasionTile(
+                          icon: preset.icon,
+                          label: context.tr(preset.label),
+                          colors: FormTokens.occasions[preset.value ?? '']!,
+                          selected: _occasion == preset.value,
+                          onTap: () {
+                            unawaited(HapticFeedback.selectionClick());
+                            setState(
+                              () => _occasion = _occasion == preset.value
+                                  ? null
+                                  : preset.value,
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+                LookResize(
+                  child: !_showNote
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: TextField(
+                            controller: _note,
+                            autofocus: true,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: InputDecoration(
+                              hintText: context.tr(LocaleKeys.createNoteHint),
                             ),
                           ),
-                  ),
-                  Text(
-                    context.tr(LocaleKeys.createFree),
-                    textAlign: TextAlign.center,
-                    style: FormTokens.small,
-                  ),
-                ],
-              ),
-        // Full height from the start, like the deck it hands over to, so the
-        // sheet does not jump between the steps.
-        child: LayoutBuilder(
-          builder: (context, constraints) => SizedBox(
-            height: constraints.maxHeight,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 320),
-              switchInCurve: FormTokens.easeOut,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween(
-                    begin: const Offset(0.06, 0),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
+                        ),
                 ),
-              ),
-              layoutBuilder: (current, previous) => Stack(
-                alignment: Alignment.topCenter,
-                children: [...previous, ?current],
-              ),
-              child: _step == 0
-                  ? _OccasionStep(
-                      key: const ValueKey('occasion'),
-                      occasion: _occasion,
-                      picked: _occasionPicked,
-                      note: _note,
-                      onOccasion: (value) => setState(() {
-                        final again = _occasionPicked && _occasion == value;
-                        _occasion = again ? null : value;
-                        _occasionPicked = !again;
-                      }),
-                      onSubmitted: _toPieces,
-                    )
-                  : _MustHaveStep(
-                      key: const ValueKey('pieces'),
-                      selected: _mustHaves,
-                      onToggle: _toggle,
-                    ),
+                const SizedBox(height: 24),
+                Text(context.tr(LocaleKeys.createPiecesTitle), style: heading),
+                const SizedBox(height: 4),
+                Text(
+                  context.tr(
+                    weather == null
+                        ? LocaleKeys.createPiecesBody
+                        : LocaleKeys.createPiecesWeather,
+                    namedArgs: {'max': '$maxMustHaves'},
+                  ),
+                  style: FormTokens.small.copyWith(color: FormTokens.noteInk),
+                ),
+                const SizedBox(height: 12),
+              ],
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _OccasionStep extends StatelessWidget {
-  const _OccasionStep({
-    required this.occasion,
-    required this.picked,
-    required this.note,
-    required this.onOccasion,
-    required this.onSubmitted,
-    super.key,
-  });
-
-  final String? occasion;
-  final bool picked;
-  final TextEditingController note;
-  final ValueChanged<String?> onOccasion;
-  final VoidCallback onSubmitted;
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          context.tr(LocaleKeys.createOccasionTitle),
-          style: FormTokens.heading.copyWith(fontSize: 24),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          context.tr(LocaleKeys.createOccasionBody),
-          style: FormTokens.small,
-        ),
-        const SizedBox(height: 18),
-        Row(
-          spacing: 8,
-          children: [
-            for (final preset in occasionPresets)
-              Expanded(
-                child: OccasionTile(
-                  icon: preset.icon,
-                  label: context.tr(preset.label),
-                  colors: FormTokens.occasions[preset.value ?? '']!,
-                  selected: picked && occasion == preset.value,
-                  onTap: () => onOccasion(preset.value),
-                ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 18),
-        TextField(
-          controller: note,
-          textInputAction: TextInputAction.next,
-          textCapitalization: TextCapitalization.sentences,
-          onSubmitted: (_) => onSubmitted(),
-          decoration: InputDecoration(
-            hintText: context.tr(LocaleKeys.createNoteHint),
-            filled: true,
-            fillColor: FormTokens.field,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(FormTokens.inputRadius),
-              borderSide: BorderSide.none,
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-      ],
-    ),
-  );
-}
-
-/// Pieces from the Schrank that have to be in the outfit. Optional.
-class _MustHaveStep extends StatelessWidget {
-  const _MustHaveStep({
-    required this.selected,
-    required this.onToggle,
-    super.key,
-  });
-
-  final List<String> selected;
-  final ValueChanged<String> onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final wardrobe = context.watch<WardrobeCubit>().state;
-    final online = !wardrobe.stale;
-    int rank(WardrobeItem item) {
-      final index = _categoryOrder.indexOf(item.metadata.category);
-      return index < 0 ? _categoryOrder.length : index;
-    }
-
-    final items = eligibleComposerItems(wardrobe.items ?? [])
-      ..sort((a, b) => rank(a) - rank(b));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          context.tr(LocaleKeys.createPiecesTitle),
-          style: FormTokens.heading.copyWith(fontSize: 24),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          context.tr(
-            LocaleKeys.createPiecesBody,
-            namedArgs: {'max': '$maxMustHaves'},
-          ),
-          style: FormTokens.small,
-        ),
-        const SizedBox(height: 14),
-        Flexible(
-          child: GridView.builder(
-            shrinkWrap: true,
-            padding: const EdgeInsets.only(bottom: 16),
+        SliverPadding(
+          padding: const EdgeInsets.only(bottom: 16),
+          sliver: SliverGrid.builder(
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 4,
               mainAxisSpacing: 8,
@@ -408,20 +362,22 @@ class _MustHaveStep extends StatelessWidget {
             itemCount: items.length,
             itemBuilder: (context, index) {
               final item = items[index];
-              final position = selected.indexOf(item.id);
-              final full = selected.length >= maxMustHaves && position < 0;
+              final position = _mustHaves.indexOf(item.id);
+              final full = _mustHaves.length >= maxMustHaves && position < 0;
               return Semantics(
                 button: true,
                 selected: position >= 0,
                 label: item.metadata.name,
                 excludeSemantics: true,
+                enabled: !full,
+                onTap: full ? null : () => _toggle(item.id),
                 child: GestureDetector(
-                  onTap: full ? null : () => onToggle(item.id),
+                  onTap: full ? null : () => _toggle(item.id),
                   child: AnimatedOpacity(
-                    duration: FormTokens.quick,
+                    duration: motion,
                     opacity: full ? 0.4 : 1,
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
+                      duration: motion,
                       curve: FormTokens.easeOut,
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
@@ -446,14 +402,14 @@ class _MustHaveStep extends StatelessWidget {
                           CachedMedia(
                             identity: item.previewIdentity,
                             previewPath: item.previewPath,
-                            online: online,
+                            online: !wardrobe.stale,
                           ),
                           Positioned(
                             top: -2,
                             right: -2,
                             child: AnimatedScale(
                               scale: position >= 0 ? 1 : 0,
-                              duration: const Duration(milliseconds: 300),
+                              duration: motion,
                               curve: FormTokens.pop,
                               child: CircleAvatar(
                                 radius: 10,
@@ -481,4 +437,47 @@ class _MustHaveStep extends StatelessWidget {
       ],
     );
   }
+}
+
+class _PickedPiece extends StatelessWidget {
+  const _PickedPiece({required this.item, required this.onRemove, super.key});
+  final WardrobeItem item;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: context.tr(
+      LocaleKeys.proposalsMarkKeptLabel,
+      namedArgs: {'name': item.metadata.name},
+    ),
+    onTap: onRemove,
+    excludeSemantics: true,
+    child: GestureDetector(
+      onTap: onRemove,
+      child: SizedBox.square(
+        dimension: 48,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            CachedMedia(
+              identity: item.previewIdentity,
+              previewPath: item.previewPath,
+              online: true,
+              entrance: MediaEntrance.shelf,
+            ),
+            const Positioned(
+              top: 0,
+              right: 0,
+              child: CircleAvatar(
+                radius: 8,
+                backgroundColor: FormTokens.green,
+                child: Icon(Icons.close, size: 12, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

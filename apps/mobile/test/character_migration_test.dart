@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:form_mobile/repository/character_sheet_repository.dart';
 import 'package:form_mobile/services/app_database.dart';
 
-import 'support/character_fixtures.dart';
-
 void main() {
   test(
     'v4 migration adds references while retaining preferences and looks',
@@ -48,7 +46,7 @@ void main() {
   );
 
   test(
-    'pending and failed references survive SQLite close and reopen',
+    'locally created references survive SQLite close and reopen',
     () async {
       final folder = await Directory.systemTemp.createTemp(
         'form-reference-cache-',
@@ -56,17 +54,12 @@ void main() {
       addTearDown(() => folder.delete(recursive: true));
       final file = File('${folder.path}/form.sqlite');
       final first = AppDatabase(NativeDatabase(file));
-      final api = CharacterApi()
-        ..sheets = [
-          characterJson(state: 'processing'),
-          characterJson(id: 'failed', state: 'failed'),
-        ];
       final initial = CharacterSheetRepository(
-        api,
+        null,
         database: first,
         scope: 'test',
       );
-      await initial.fetch();
+      final createdId = await initial.create('asset-1', 'glasses', 'key-1');
       await initial.close();
       await first.close();
       final second = AppDatabase(NativeDatabase(file));
@@ -79,10 +72,10 @@ void main() {
         await restored.close();
         await second.close();
       });
-      expect(
-        (await restored.cached()).map((s) => s.state),
-        containsAll(['processing', 'failed']),
-      );
+      final sheets = await restored.cached();
+      expect(sheets.single.id, createdId);
+      expect(sheets.single.state, 'ready');
+      expect(sheets.single.active, isTrue);
     },
   );
 }

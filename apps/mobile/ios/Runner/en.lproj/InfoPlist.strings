@@ -1,3 +1,4 @@
+"NSLocationWhenInUseUsageDescription" = "FORM uses your approximate location to show the local forecast and suggest clothes for the weather.";
 "NSCameraUsageDescription" = "FORM uses the camera to add clothing photos.";
 "NSPhotoLibraryUsageDescription" = "FORM uses selected photos to add clothing.";
 "NSPhotoLibraryAddUsageDescription" = "FORM saves your looks and flat lays to Photos.";

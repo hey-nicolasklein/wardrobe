@@ -226,3 +226,8 @@ export async function signInWithIdentity(
     return account;
   });
 }
+
+// Permanently removes an account and all cascading auth/credit/cost rows.
+export async function deleteAccount(database: Database, accountId: string): Promise<void> {
+  await database.query('DELETE FROM accounts WHERE id = $1', [accountId]);
+}

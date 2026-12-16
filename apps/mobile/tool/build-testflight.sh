@@ -27,7 +27,8 @@ fi
 
 node tool/generate-ios-icons.mjs
 
-fvm flutter build ipa \
+# Compile geolocator without the background authorization API.
+BYPASS_PERMISSION_LOCATION_ALWAYS=1 fvm flutter build ipa \
   --flavor production \
   --dart-define-from-file=.env.production.json \
   "$@"

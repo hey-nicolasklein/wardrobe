@@ -16,6 +16,3 @@ RUN printf '{"version":"%s"}' "$FORM_VERSION" > /usr/share/nginx/html/version.js
 
 FROM dependencies AS api
 CMD ["npm", "run", "start", "--workspace=@form/api"]
-
-FROM dependencies AS worker
-CMD ["npm", "run", "start", "--workspace=@form/worker"]

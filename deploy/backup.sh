@@ -20,7 +20,10 @@ docker compose --env-file .env.production -f compose.production.yaml exec -T pos
   --dbname="${POSTGRES_DB:-form}" --username="${POSTGRES_USER:-form}" \
   > "$backup_dir/$timestamp/postgres.dump"
 
-tar --xattrs --acls --numeric-owner -C "${FORM_DATA_DIR:?FORM_DATA_DIR must be set in .env.production}" \
-  -czf "$backup_dir/$timestamp/object-storage.tar.gz" object-storage
+# Archive historical object-storage if still present on disk.
+if [[ -n "${FORM_DATA_DIR:-}" && -d "${FORM_DATA_DIR}/object-storage" ]]; then
+  tar --xattrs --acls --numeric-owner -C "${FORM_DATA_DIR}" \
+    -czf "$backup_dir/$timestamp/object-storage.tar.gz" object-storage
+fi
 
 printf 'Created backup at %s\n' "$backup_dir/$timestamp"
