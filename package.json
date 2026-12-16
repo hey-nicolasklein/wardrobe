@@ -18,6 +18,7 @@
     "test:openai-smoke": "FORM_RUN_OPENAI_SMOKE=true node --import tsx --test packages/service/src/openai-smoke.test.ts",
     "dev:api": "node --env-file=apps/api/.env.local --import tsx node_modules/tsx/dist/cli.mjs watch --include 'packages/**/src/**' apps/api/src/index.ts",
     "verify": "npm run verify --workspaces --if-present",
+    "seed:simulator": "python3 scripts/seed-simulator.py",
     "verify:mobile": "bash apps/mobile/tool/verify.sh",
     "release:testflight": "bash apps/mobile/tool/release-testflight.sh"
   }

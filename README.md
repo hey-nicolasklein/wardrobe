@@ -63,6 +63,52 @@ fvm flutter run --flavor development --dart-define-from-file=.env.development.js
 
 More in [`apps/mobile/README.md`](apps/mobile/README.md).
 
+### Real wardrobe in the iOS simulator
+
+Use a private Mac with Xcode, Python 3.9+, Docker, FVM and SSH access to
+`stargate` for the first download. Open the target iPhone simulator and run
+these commands from the repository root.
+
+```sh
+(cd apps/mobile && fvm flutter pub get)
+xcrun simctl list devices booted
+npm run seed:simulator                         # optional dry run, no simulator changes
+npm run seed:simulator -- --device <UDID>      # use the simulator ID from the list
+```
+
+Open **FORM Seed** (`de.nicolasklein.form.dev.seed`). Each install replaces
+only this disposable app's wardrobe database and media. The regular FORM
+app stays installed. Repeat the last command to return to the snapshot.
+
+The script caches the 20261215T145603Z pre-stateless dump, storage archive
+and decoded objects in the ignored `.verify/backup/` directory. They contain
+private photos and account data. Never share them or commit them. Temporary
+Postgres and MinIO containers have no network access. The importer validates
+the records using the Flutter models and builds a new Drift database with
+the original media, preview keys, saved looks, collections and character sheets.
+It imports no login sessions. Deleted records and unsaved proposals stay out.
+
+The seed uses German and Berlin for the forecast. Change the city in
+**Looks → Look erstellen**. Leave the local FORM API on port 4144 stopped
+to try offline suggestions without signing in or spending credits.
+Forecasts and city name search use Open-Meteo and require internet access.
+Choose **Ohne Wetter** to skip both the forecast and seasonal matching for
+this look while retaining your saved location.
+
+For a one-time forecast, tap the location in **Look erstellen** and select
+**Aktuellen Standort verwenden**. When permission is needed, **Nicht jetzt**
+returns to manual search and **Weiter** opens the system prompt. Approximate
+location is enough. FORM rounds the coordinates to two decimals for Open-Meteo,
+keeps them in memory for this look and leaves your saved city unchanged.
+If the simulator has no position, select a simulated location in Xcode.
+
+Five-digit German postcodes work offline. The bundled index is adapted from
+[GeoNames postal codes](https://www.geonames.org/) under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). It keeps unique
+postcode and place pairs, German state names and coordinates. To update it,
+download [DE.zip](https://download.geonames.org/export/zip/DE.zip) and run
+`python3 scripts/build-postcodes.py /path/to/DE.zip`.
+
 ### Two databases
 
 | Database | Used by | Safe to reset |
