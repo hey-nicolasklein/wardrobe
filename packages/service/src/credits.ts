@@ -1,19 +1,20 @@
 import { randomUUID } from 'node:crypto';
 
+import type { PipelineJobKind } from '@form/contracts';
+
 import type { Database, DatabaseClient } from './database.js';
-import type { RemoteImageJobKind } from './jobs.js';
+import { withTransaction } from './database.js';
 
 type Queryable = Pick<Database, 'query'> | Pick<DatabaseClient, 'query'>;
 
-// Credits charged when a job is enqueued. Detection is free so onboarding a
-// photo never blocks on the balance.
-export const jobCreditCost: Record<RemoteImageJobKind, number> = {
-  'detect-source-photo': 0,
-  'generate-shelf-image': 1,
-  'generate-character-sheet': 2,
+// Credits charged when a pipeline job is submitted. Detection, traits, and
+// proposal planning are free so onboarding and browsing never block on credits.
+export const jobCreditCost: Record<PipelineJobKind, number> = {
+  detect: 0,
+  'shelf-image': 1,
+  'classify-traits': 0,
+  'propose-looks': 0,
   'generate-look': 2,
-  // Planning a proposal is a cheap text call. Rendering it is charged as a generate-look.
-  'plan-look': 0,
 };
 
 export const signupCredits = 40;
@@ -68,47 +69,56 @@ export async function grantCredits(
   );
 }
 
-// Runs inside the enqueue transaction, right after a new job row was inserted.
-// Locks the account row so concurrent enqueues cannot overdraw the balance.
-// Throwing rolls the job insert back.
-export async function chargeJob(
-  client: Queryable,
-  input: { accountId: string; jobId: string; kind: RemoteImageJobKind },
-): Promise<void> {
-  const account = await client.query<{ metered: boolean }>(
-    'SELECT metered FROM accounts WHERE id = $1 FOR UPDATE',
-    [input.accountId],
-  );
-  if (!account.rows[0]?.metered) return;
+// Checks active job limit and charges credits atomically for a pipeline job.
+// Locks the account row so concurrent submissions cannot overdraw the balance.
+// Returns true if a charge was booked (so the caller knows a refund is needed on failure).
+export async function chargePipelineJob(
+  database: Database,
+  input: {
+    accountId: string;
+    jobId: string;
+    kind: PipelineJobKind;
+    activeJobCount: number;
+  },
+): Promise<boolean> {
+  return withTransaction(database, async (client) => {
+    const account = await client.query<{ metered: boolean }>(
+      'SELECT metered FROM accounts WHERE id = $1 FOR UPDATE',
+      [input.accountId],
+    );
+    if (!account.rows[0]?.metered) return false;
 
-  const active = await client.query<{ count: string }>(
-    `SELECT count(*) FROM remote_image_jobs
-     WHERE account_id = $1 AND state IN ('queued', 'leased') AND id <> $2`,
-    [input.accountId, input.jobId],
-  );
-  if (Number(active.rows[0]!.count) >= maxActiveJobsPerAccount) throw new ActiveJobLimitError();
+    if (input.activeJobCount >= maxActiveJobsPerAccount) {
+      throw new ActiveJobLimitError();
+    }
 
-  const cost = jobCreditCost[input.kind];
-  if (cost === 0) return;
-  const balance = await creditBalance(client, input.accountId);
-  if (balance < cost) throw new InsufficientCreditsError(balance, cost);
-  await client.query(
-    `INSERT INTO credit_ledger (id, account_id, delta, reason, job_id) VALUES ($1, $2, $3, 'job', $4)`,
-    [randomUUID(), input.accountId, -cost, input.jobId],
-  );
+    const cost = jobCreditCost[input.kind];
+    if (cost === 0) return false;
+
+    const balance = await creditBalance(client, input.accountId);
+    if (balance < cost) throw new InsufficientCreditsError(balance, cost);
+
+    await client.query(
+      `INSERT INTO credit_ledger (id, account_id, delta, reason, job_id) VALUES ($1, $2, $3, 'job', $4)`,
+      [randomUUID(), input.accountId, -cost, input.jobId],
+    );
+    return true;
+  });
 }
 
-// Returns the charge of jobs that ended in `failed`. Safe to call repeatedly.
-export async function refundFailedJobs(database: Queryable, jobIds: string[]): Promise<void> {
-  if (jobIds.length === 0) return;
+// Refunds a charged pipeline job on failure. Safe to call repeatedly thanks to
+// the unique partial index on (job_id, reason).
+export async function refundPipelineJob(
+  database: Queryable,
+  jobId: string,
+): Promise<void> {
   await database.query(
     `INSERT INTO credit_ledger (id, account_id, delta, reason, job_id)
      SELECT gen_random_uuid(), charge.account_id, -charge.delta, 'refund', charge.job_id
      FROM credit_ledger charge
-     JOIN remote_image_jobs job ON job.id = charge.job_id AND job.state = 'failed'
-     WHERE charge.reason = 'job' AND charge.job_id = ANY($1::uuid[])
+     WHERE charge.reason = 'job' AND charge.job_id = $1::uuid
      ON CONFLICT DO NOTHING`,
-    [jobIds],
+    [jobId],
   );
 }
 

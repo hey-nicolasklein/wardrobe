@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:form_mobile/services/app_database.dart';
 import 'package:form_mobile/services/form_api.dart';
+import 'package:form_mobile/utils/idempotency_key.dart';
 
 /// A Sammlung: a named group of looks, e.g. "🌴 Urlaub".
 class LookCollection {
@@ -46,12 +47,12 @@ class LookCollection {
   };
 }
 
-/// Sammlungen live on the server. The last list is kept on the phone so they
-/// show offline too.
+/// Sammlungen are stored locally in Drift preferences.
 class LookCollectionRepository {
   LookCollectionRepository(this.database, this.api, this.scope);
 
   final AppDatabase database;
+  // Kept for constructor compatibility with tests/callers.
   final FormApi? api;
   final String scope;
 
@@ -59,7 +60,7 @@ class LookCollectionRepository {
 
   Future<List<LookCollection>> cached() async {
     final raw = await database.preference(_cacheKey);
-    if (raw == null) return const [];
+    if (raw == null || raw.isEmpty) return const [];
     try {
       return _parse(jsonDecode(raw) as List<dynamic>);
     } on Object {
@@ -67,17 +68,7 @@ class LookCollectionRepository {
     }
   }
 
-  Future<List<LookCollection>> refresh() async {
-    final response = await _request('v1/look-collections');
-    final List<LookCollection> collections;
-    try {
-      collections = _parse(response['collections'] as List<dynamic>);
-    } on Object {
-      throw const FormApiException(ApiFailure.incompatible);
-    }
-    await remember(collections);
-    return collections;
-  }
+  Future<List<LookCollection>> refresh() => cached();
 
   Future<void> remember(List<LookCollection> collections) =>
       database.setPreference(
@@ -88,48 +79,64 @@ class LookCollectionRepository {
   Future<LookCollection> create({
     required String name,
     required String emoji,
-  }) async => LookCollection.fromJson(
-    await _request(
-      'v1/look-collections',
-      method: 'POST',
-      data: {'name': name, 'emoji': emoji},
-    ),
-  );
+  }) async {
+    final current = await cached();
+    final created = LookCollection(
+      id: newIdempotencyKey(),
+      name: name.trim(),
+      emoji: emoji,
+    );
+    await remember([created, ...current]);
+    return created;
+  }
 
   Future<void> update(
     String collectionId, {
     required String name,
     required String emoji,
-  }) => _request(
-    'v1/look-collections/$collectionId',
-    method: 'PATCH',
-    data: {'name': name, 'emoji': emoji},
-  );
+  }) async {
+    final current = await cached();
+    final updated = [
+      for (final c in current)
+        if (c.id == collectionId)
+          LookCollection(
+            id: c.id,
+            name: name.trim(),
+            emoji: emoji,
+            lookIds: c.lookIds,
+          )
+        else
+          c,
+    ];
+    await remember(updated);
+  }
 
-  Future<void> delete(String collectionId) =>
-      _request('v1/look-collections/$collectionId', method: 'DELETE');
+  Future<void> delete(String collectionId) async {
+    final current = await cached();
+    await remember([
+      for (final c in current)
+        if (c.id != collectionId) c,
+    ]);
+  }
 
   Future<void> setLook(
     String collectionId,
     String lookId, {
     required bool included,
-  }) => _request(
-    'v1/look-collections/$collectionId/looks/$lookId',
-    method: 'PUT',
-    data: {'included': included},
-  );
+  }) async {
+    final current = await cached();
+    final updated = [
+      for (final c in current)
+        if (c.id == collectionId)
+          c.withLook(lookId, included: included)
+        else
+          c,
+    ];
+    await remember(updated);
+  }
 
   static List<LookCollection> _parse(List<dynamic> json) => [
     for (final entry in json)
       LookCollection.fromJson(entry as Map<String, dynamic>),
   ];
-
-  Future<Map<String, dynamic>> _request(
-    String path, {
-    String method = 'GET',
-    Map<String, dynamic>? data,
-  }) {
-    if (api == null) throw const FormApiException(ApiFailure.unavailable);
-    return api!.request(path, method: method, data: data);
-  }
 }

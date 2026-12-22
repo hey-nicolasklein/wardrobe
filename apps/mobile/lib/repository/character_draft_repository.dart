@@ -5,7 +5,6 @@ import 'package:flutter/foundation.dart';
 import 'package:form_mobile/features/settings/character/collage_geometry.dart';
 import 'package:form_mobile/models/character_draft.dart';
 import 'package:form_mobile/repository/character_sheet_repository.dart';
-import 'package:form_mobile/services/form_api.dart';
 import 'package:form_mobile/services/photo_preparation.dart';
 import 'package:form_mobile/utils/idempotency_key.dart';
 import 'package:image/image.dart' as img;
@@ -123,67 +122,20 @@ class CharacterDraftRepository {
     if (folder.existsSync()) await folder.delete(recursive: true);
   }
 
-  Future<void> _complete(CharacterDraft draft) async {
-    final response = await sheets.request(
-      'v1/source-photos/complete',
-      method: 'POST',
-      data: {
-        'assetId': draft.intent!['assetId'],
-        'idempotencyKey': draft.completionKey,
-      },
-    );
-    final asset = response['asset'] as Map<String, dynamic>;
-    draft.assetId = asset['id'] as String;
-    await persist(draft);
-  }
-
+  /// Stores the rendered collage locally in MediaRepository instead of
+  /// uploading to a remote server.
   Future<void> upload(
     CharacterDraft draft,
     void Function(double) progress,
     bool Function() online,
   ) async {
-    void checkOnline() {
-      if (!online()) throw const FormApiException(ApiFailure.unavailable);
-    }
-
-    checkOnline();
     if (draft.assetId != null) return;
-    if (draft.intent != null) {
-      try {
-        await _complete(draft);
-        return;
-      } on FormApiException catch (error) {
-        if (error.code != 'upload-missing') rethrow;
-      }
-    }
-    checkOnline();
-    if (draft.intent == null ||
-        DateTime.parse(
-          draft.intent!['expiresAt'] as String,
-        ).isBefore(DateTime.now())) {
-      final replacesAsset = draft.intent != null;
-      draft.intent = await sheets.request(
-        'v1/source-photos/upload-intents',
-        method: 'POST',
-        data: {
-          'fileName': 'character-reference.jpg',
-          'contentType': 'image/jpeg',
-          'byteSize': await File(draft.previewPath!).length(),
-        },
-      );
-      if (replacesAsset) draft.completionKey = newIdempotencyKey();
-      await persist(draft);
-    }
-    checkOnline();
-    // Upload the frozen preview file without rendering another derivative.
-    await sheets.api!.upload(
-      draft.intent!['uploadUrl'] as String,
-      await File(draft.previewPath!).readAsBytes(),
-      draft.intent!['headers'] as Map<String, dynamic>,
-      (sent, total) => progress(total <= 0 ? 0 : sent / total),
-    );
-    checkOnline();
-    await _complete(draft);
+    final bytes = await File(draft.previewPath!).readAsBytes();
+    final assetId = newIdempotencyKey();
+    await sheets.media?.saveBytes(assetId, bytes, extension: 'jpg');
+    progress(1);
+    draft.assetId = assetId;
+    await persist(draft);
   }
 
   Future<void> clearLocalDraft() async {

@@ -1,11 +1,16 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:form_mobile/models/intake.dart';
+import 'package:form_mobile/models/wardrobe.dart';
+import 'package:form_mobile/repository/wardrobe_repository.dart';
 import 'package:form_mobile/services/app_database.dart';
 import 'package:form_mobile/services/form_api.dart';
 import 'package:form_mobile/services/photo_preparation.dart';
+import 'package:form_mobile/utils/idempotency_key.dart';
 
 class IntakeRepository {
   IntakeRepository(
@@ -14,14 +19,16 @@ class IntakeRepository {
     this.scope,
     this.directory,
     this.prepare,
-    this.refreshWardrobe,
-  );
+    this.refreshWardrobe, {
+    this.wardrobe,
+  });
   final AppDatabase database;
   final FormApi? api;
   final String scope;
   final Directory directory;
   final PhotoPreparation prepare;
   final Future<void> Function() refreshWardrobe;
+  final WardrobeRepository? wardrobe;
 
   Future<List<IntakeDraft>> load() async {
     final records = await (database.select(
@@ -109,151 +116,150 @@ class IntakeRepository {
     await persist(draft);
     final file = File(draft.filePath);
     if (file.existsSync()) await file.delete();
+    if (draft.sourceId != null &&
+        draft.choices.every((c) => c.itemId == null)) {
+      await wardrobe?.media.delete(draft.sourceId!);
+    }
     await (database.delete(
       database.intakeRecords,
     )..where((r) => r.scope.equals(scope) & r.id.equals(draft.id))).go();
   }
 
-  Future<Map<String, dynamic>> request(
-    String path, {
-    Map<String, dynamic>? body,
-  }) {
-    final client = api;
-    if (client == null) throw const FormApiException(ApiFailure.unavailable);
-    return client.request(
-      path,
-      method: body == null ? 'GET' : 'POST',
-      data: body,
-    );
-  }
-
-  Future<void> _complete(IntakeDraft draft) async {
-    final data = await request(
-      'v1/source-photos/complete',
-      body: {
-        'assetId': draft.intent!['assetId'],
-        'idempotencyKey': draft.completionKey,
-      },
-    );
-    draft
-      ..sourceId = (data['sourcePhoto'] as Map<String, dynamic>)['id'] as String
-      ..phase = DraftPhase.uploaded;
-    await persist(draft);
-  }
-
+  /// Stores the prepared intake photo locally in MediaRepository so it is
+  /// ready for stateless pipeline calls. Zero server upload needed.
   Future<void> upload(
     IntakeDraft draft,
     void Function(double) progress,
     bool Function() canContinue,
   ) async {
-    if (draft.intent != null) {
-      // Probe completion first if a previous response may have been lost.
-      try {
-        await _complete(draft);
-        return;
-      } on FormApiException catch (error) {
-        if (error.code != 'upload-missing') rethrow;
-      }
+    if (!canContinue()) return;
+    if (draft.sourceId == null) {
+      final bytes = await File(draft.filePath).readAsBytes();
+      final sourceAssetId = newIdempotencyKey();
+      await wardrobe?.media.saveBytes(sourceAssetId, bytes, extension: 'jpg');
+      draft.sourceId = sourceAssetId;
     }
-    if (!canContinue()) return;
-    if (draft.intent == null ||
-        DateTime.parse(
-          draft.intent!['expiresAt'] as String,
-        ).isBefore(DateTime.now())) {
-      final replacesAsset = draft.intent != null;
-      final intent = await request(
-        'v1/source-photos/upload-intents',
-        body: {
-          'fileName': 'wardrobe.jpg',
-          'contentType': 'image/jpeg',
-          'byteSize': await File(draft.filePath).length(),
-        },
-      );
-      // A definitely missing asset can be replaced with a new command.
-      draft
-        ..intent = intent
-        ..completionKey = replacesAsset ? intakeKey() : draft.completionKey
-        ..phase = DraftPhase.uploading;
-      await persist(draft);
-    }
-    if (!canContinue()) return;
-    await api!.upload(
-      draft.intent!['uploadUrl'] as String,
-      await File(draft.filePath).readAsBytes(),
-      draft.intent!['headers'] as Map<String, dynamic>,
-      (sent, total) => progress(total <= 0 ? 0 : sent / total),
-    );
-    if (!canContinue()) return;
-    await _complete(draft);
+    progress(1);
+    draft.phase = DraftPhase.uploaded;
+    await persist(draft);
   }
 
+  /// Submits the photo directly to `POST /v1/pipeline/detect` as multipart.
   Future<void> detect(IntakeDraft draft) async {
-    await request(
-      'v1/source-photos/${draft.sourceId}/detections',
-      body: {'idempotencyKey': draft.detectionKey},
+    final client = api;
+    if (client == null) throw const FormApiException(ApiFailure.unavailable);
+    final bytes = await File(draft.filePath).readAsBytes();
+    final response = await client.postMultipart(
+      'v1/pipeline/detect',
+      FormData.fromMap({
+        'photo': MultipartFile.fromBytes(bytes, filename: 'wardrobe.jpg'),
+      }),
     );
-    draft.phase = DraftPhase.detecting;
+    final jobId = response['jobId'] as String?;
+    if (jobId == null || jobId.isEmpty) {
+      throw const FormApiException(ApiFailure.incompatible);
+    }
+    draft
+      ..intent = {'jobId': jobId}
+      ..phase = DraftPhase.detecting;
     await persist(draft);
   }
 
+  /// Polls `GET /v1/pipeline/jobs/<jobId>` once; IntakeBloc schedules retries.
   Future<void> poll(IntakeDraft draft) async {
-    final data = await request('v1/source-photos/${draft.sourceId}/detections');
-    final attempt = data['attempt'] as Map<String, dynamic>?;
-    if (attempt?['state'] == 'failed') {
+    final client = api;
+    if (client == null) throw const FormApiException(ApiFailure.unavailable);
+    final jobId = draft.intent?['jobId'] as String?;
+    if (jobId == null || jobId.isEmpty) {
       draft.phase = DraftPhase.manual;
-    } else if (attempt?['state'] == 'succeeded') {
-      if (attempt?['subjectBox'] case final Map<String, dynamic> subject) {
-        draft.subject = DetectionBox.fromJson(subject);
+      await persist(draft);
+      return;
+    }
+    final Map<String, dynamic> data;
+    try {
+      data = await client.request('v1/pipeline/jobs/$jobId');
+    } on FormApiException catch (error) {
+      if (error.code == 'job-not-found') {
+        // Expired or evicted on server restart: reset so retry re-detects.
+        draft
+          ..intent = null
+          ..phase = DraftPhase.uploaded;
+        await persist(draft);
+        return;
       }
-      final proposals = (data['detections'] as List<dynamic>)
-          .map((p) => DetectionProposal.fromJson(p as Map<String, dynamic>))
-          .where((p) => p.category != 'unsupported');
-      draft.choices.addAll(
-        proposals.map(
-          (p) => IntakeChoice(
-            itemKey: intakeKey(),
-            generationKey: intakeKey(),
-            proposal: p,
-            selected: p.category != 'accessory',
-            ownership: draft.ownership,
+      rethrow;
+    }
+    final status = data['status'];
+    if (status == 'failed') {
+      draft.phase = DraftPhase.manual;
+    } else if (status == 'completed') {
+      final result = data['result'] as Map<String, dynamic>?;
+      if (result == null) {
+        draft.phase = DraftPhase.manual;
+      } else {
+        if (result['subjectBox'] case final Map<String, dynamic> subject) {
+          draft.subject = DetectionBox.fromJson(subject);
+        }
+        final proposals = (result['detections'] as List<dynamic>)
+            .map((p) => DetectionProposal.fromJson(p as Map<String, dynamic>))
+            .where((p) => p.category != 'unsupported');
+        draft.choices.addAll(
+          proposals.map(
+            (p) => IntakeChoice(
+              itemKey: intakeKey(),
+              generationKey: intakeKey(),
+              proposal: p,
+              selected: p.category != 'accessory',
+              ownership: draft.ownership,
+            ),
           ),
-        ),
-      );
-      draft.phase = draft.choices.isEmpty
-          ? DraftPhase.manual
-          : DraftPhase.ready;
+        );
+        draft.phase = draft.choices.isEmpty
+            ? DraftPhase.manual
+            : DraftPhase.ready;
+      }
     }
     await persist(draft);
   }
 
+  /// Creates each selected piece locally in Drift and triggers stateless
+  /// shelf-image generation in the background.
   Future<void> save(IntakeDraft draft, bool Function() canContinue) async {
+    final repo = wardrobe;
     for (final choice in draft.choices.where(
       (c) => c.selected && !c.enqueued,
     )) {
       if (!canContinue()) return;
-      if (choice.itemId == null) {
-        final data = await request(
-          choice.proposal == null
-              ? 'v1/wardrobe-items/from-photo'
-              : 'v1/wardrobe-items',
-          body: choice.command,
+      final metadata =
+          choice.metadata ??
+          ItemMetadata(
+            name: choice.proposal!.name,
+            category: choice.proposal!.category,
+            colors: choice.proposal!.colors,
+            notes: null,
+          );
+      if (choice.itemId == null && repo != null) {
+        final created = await repo.createLocalItem(
+          sourcePhotoAssetId: draft.sourceId!,
+          metadata: metadata,
+          state: choice.ownership,
+          boundingBox: choice.proposal?.boundingBox,
         );
-        choice.itemId =
-            (data['wardrobeItem'] as Map<String, dynamic>)['id'] as String;
+        choice.itemId = created.id;
         await persist(draft);
-        await refreshWardrobe();
       }
       if (!canContinue()) return;
-      await request(
-        'v1/generations',
-        body: {
-          'wardrobeItemId': choice.itemId,
-          'quality': draft.quality,
-          'size': '816x816',
-          'autoKeep': true,
-          'idempotencyKey': choice.generationKey,
-        },
-      );
+      if (repo != null && choice.itemId != null) {
+        unawaited(
+          repo
+              .generateShelfImage(
+                choice.itemId!,
+                quality: draft.quality,
+                boundingBox: choice.proposal?.boundingBox,
+              )
+              .catchError((Object _) {}),
+        );
+      }
       choice.enqueued = true;
       await persist(draft);
     }

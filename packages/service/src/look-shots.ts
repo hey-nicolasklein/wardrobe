@@ -1,7 +1,5 @@
 import type { LookStyle } from '@form/contracts';
 
-import type { Database, DatabaseClient } from './database.js';
-
 // Camera setups per photo style. The planner picks one that fits the planned
 // activity and avoids recently used ones, so the feed varies without the user
 // choosing a camera angle. The id lands in the look's concept, and the app
@@ -9,8 +7,8 @@ import type { Database, DatabaseClient } from './database.js';
 // in the identity photo even when the body or camera setup varies.
 export const lookShots = {
   candid: {
-    'candid-mid-laugh': 'A relaxed moment in conversation with someone just outside the frame. Use the primary identity photo\'s expression; only show a laugh if that photo already shows one.',
-    'candid-over-shoulder': 'The torso is angled away from the camera. Adapt the turn and camera position to keep the face at the primary identity photo\'s head angle.',
+    'candid-mid-laugh': "A relaxed moment in conversation with someone just outside the frame. Use the primary identity photo's expression; only show a laugh if that photo already shows one.",
+    'candid-over-shoulder': "The torso is angled away from the camera. Adapt the turn and camera position to keep the face at the primary identity photo's head angle.",
     'candid-walking-past': 'Caught mid-step walking past, shot slightly from the side from a few steps away, with a little motion blur in the hands and fabric.',
     'candid-waiting': 'Standing and waiting somewhere, at a crossing, a doorway or a platform edge, weight on one leg, shot from a few steps away.',
     'candid-busy-hands': 'The person is busy with something in their hands, like a coffee, phone, keys, or bag; keep the head angle and gaze from the primary identity photo.',
@@ -50,7 +48,6 @@ export const shotPrompt = (shot: string | undefined) =>
 // so the feed keeps varying even around a favourite.
 const likeBoost = 0.5;
 const maxLikeBoost = 2;
-const recentLooks = 3;
 const recentFactor = 0.35;
 
 export type ShotWeight = {
@@ -64,31 +61,17 @@ export type ShotWeight = {
 };
 
 /**
- * The current weight of every shot type for an account, the input of
- * [pickShot] and of the feed debug panel. Hidden shots weigh nothing, unless a
- * style's shots are all hidden; then the style ignores hiding.
+ * Computes default or client-supplied shot weights without database queries.
+ * Hidden shots weigh nothing unless all shots of a style are hidden.
  */
-export async function shotWeights(
-  database: Database | DatabaseClient,
-  accountId: string,
-): Promise<ShotWeight[]> {
-  const [likes, recent, hidden] = await Promise.all([
-    database.query<{ shot: string; likes: string }>(
-      `SELECT planned_concept->>'shot' AS shot, count(*) AS likes FROM looks
-       WHERE account_id=$1 AND liked_at IS NOT NULL AND deleted_at IS NULL AND planned_concept ? 'shot'
-       GROUP BY 1`,
-      [accountId],
-    ),
-    database.query<{ shot: string }>(
-      `SELECT planned_concept->>'shot' AS shot FROM looks
-       WHERE account_id=$1 AND deleted_at IS NULL AND planned_concept ? 'shot'
-       ORDER BY created_at DESC LIMIT ${recentLooks}`,
-      [accountId],
-    ),
-    hiddenShots(database, accountId),
-  ]);
-  const likesByShot = new Map(likes.rows.map((row) => [row.shot, Number(row.likes)]));
-  const recentShots = new Set(recent.rows.map((row) => row.shot));
+export function computeShotWeights(input?: {
+  likesByShot?: Map<string, number>;
+  recentShots?: Set<string>;
+  hiddenShots?: string[];
+}): ShotWeight[] {
+  const likesByShot = input?.likesByShot ?? new Map<string, number>();
+  const recentShots = input?.recentShots ?? new Set<string>();
+  const hidden = input?.hiddenShots ?? [];
   return (Object.keys(lookShots) as LookStyle[]).flatMap((style) => {
     const entries = shotEntries.filter((entry) => entry.style === style);
     const allHidden = entries.every((entry) => hidden.includes(entry.id));
@@ -118,7 +101,8 @@ export function pickShot(
   exclude?: string,
   random: () => number = Math.random,
 ) {
-  const candidates = weights.filter((entry) => entry.style === style && entry.shot !== exclude);
+  const effective = weights.length > 0 ? weights : computeShotWeights();
+  const candidates = effective.filter((entry) => entry.style === style && entry.shot !== exclude);
   const weighted = candidates.filter((entry) => entry.weight > 0);
   const pool = weighted.length ? weighted : candidates.map((entry) => ({ ...entry, weight: 1 }));
   const total = pool.reduce((sum, entry) => sum + entry.weight, 0);
@@ -128,25 +112,4 @@ export function pickShot(
     if (roll < 0) return entry.shot;
   }
   return pool[pool.length - 1]!.shot;
-}
-
-export async function hiddenShots(database: Database | DatabaseClient, accountId: string) {
-  const rows = await database.query<{ shot: string }>(
-    'SELECT shot FROM look_shot_preferences WHERE account_id=$1 ORDER BY shot',
-    [accountId],
-  );
-  return rows.rows.map((row) => row.shot);
-}
-
-export async function setShotHidden(
-  database: Database,
-  input: { accountId: string; shot: LookShot; hidden: boolean },
-) {
-  await database.query(
-    input.hidden
-      ? 'INSERT INTO look_shot_preferences(account_id,shot) VALUES($1,$2) ON CONFLICT DO NOTHING'
-      : 'DELETE FROM look_shot_preferences WHERE account_id=$1 AND shot=$2',
-    [input.accountId, input.shot],
-  );
-  return hiddenShots(database, input.accountId);
 }

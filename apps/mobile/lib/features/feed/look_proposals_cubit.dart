@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc/bloc.dart';
 import 'package:form_mobile/models/look.dart';
+import 'package:form_mobile/models/look_weather.dart';
 import 'package:form_mobile/repository/look_repository.dart';
 import 'package:form_mobile/services/form_api.dart';
 import 'package:form_mobile/utils/idempotency_key.dart';
@@ -192,6 +193,7 @@ class LookProposalsCubit extends Cubit<LookProposalsState> {
         keep: mark == PieceMark.keep ? [itemId] : const [],
         exclude: mark == PieceMark.exclude ? [itemId] : const [],
         except: [?onLookId],
+        weather: request?['weather'] as LookWeather?,
       );
       if (isClosed) return;
       _revision++;

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -24,8 +25,8 @@ class FormApi {
         BaseOptions(
           baseUrl: baseUrl.toString(),
           connectTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 15),
-          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 30),
+          sendTimeout: const Duration(seconds: 30),
           headers: {'Accept': 'application/json'},
         ),
       )
@@ -33,7 +34,6 @@ class FormApi {
         InterceptorsWrapper(
           onRequest: (options, handler) {
             final value = token?.call();
-            // Only our own API gets the token, never presigned storage URLs.
             if (value != null && options.uri.host == baseUrl.host) {
               options.headers['Authorization'] = 'Bearer $value';
             }
@@ -87,6 +87,95 @@ class FormApi {
     }
   }
 
+  Future<Map<String, dynamic>> postMultipart(
+    String path,
+    FormData formData, {
+    void Function(int, int)? onSendProgress,
+  }) async {
+    try {
+      final response = await _dio.post<Object?>(
+        path,
+        data: formData,
+        options: Options(
+          sendTimeout: const Duration(seconds: 60),
+          receiveTimeout: const Duration(seconds: 60),
+        ),
+        onSendProgress: onSendProgress,
+      );
+      if (response.data is! Map<String, dynamic>) {
+        throw const FormApiException(ApiFailure.incompatible);
+      }
+      return response.data! as Map<String, dynamic>;
+    } on DioException catch (error) {
+      throw exception(error);
+    }
+  }
+
+  /// Polls `GET v1/pipeline/jobs/<jobId>` until the stateless pipeline job
+  /// finishes and returns its result payload, or throws [FormApiException].
+  /// Retries transient network errors up to 3 times and acknowledges completed
+  /// jobs with `DELETE` so the server can evict them from RAM immediately.
+  Future<Map<String, dynamic>> pollPipelineJob(
+    String jobId, {
+    Duration interval = const Duration(seconds: 2),
+    Duration timeout = const Duration(minutes: 4),
+    bool Function()? canContinue,
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    var consecutiveTransient = 0;
+    while (true) {
+      if (canContinue != null && !canContinue()) {
+        throw const FormApiException(ApiFailure.unavailable);
+      }
+      final Map<String, dynamic> response;
+      try {
+        response = await request('v1/pipeline/jobs/$jobId');
+        consecutiveTransient = 0;
+      } on FormApiException catch (error) {
+        if (error.failure == ApiFailure.unavailable &&
+            consecutiveTransient < 3 &&
+            DateTime.now().isBefore(deadline)) {
+          consecutiveTransient++;
+          await Future<void>.delayed(interval);
+          continue;
+        }
+        rethrow;
+      }
+      final status = response['status'];
+      if (status == 'completed') {
+        final result = response['result'];
+        if (result is! Map<String, dynamic>) {
+          throw const FormApiException(ApiFailure.incompatible);
+        }
+        unawaited(
+          request('v1/pipeline/jobs/$jobId', method: 'DELETE').catchError(
+            (Object _) => const <String, dynamic>{},
+          ),
+        );
+        return result;
+      }
+      if (status == 'failed') {
+        final error = response['error'];
+        final code = error is Map<String, dynamic> && error['code'] is String
+            ? error['code'] as String
+            : 'pipeline-failed';
+        unawaited(
+          request('v1/pipeline/jobs/$jobId', method: 'DELETE').catchError(
+            (Object _) => const <String, dynamic>{},
+          ),
+        );
+        throw FormApiException(ApiFailure.rejected, code: code);
+      }
+      if (status != 'queued' && status != 'running') {
+        throw const FormApiException(ApiFailure.incompatible);
+      }
+      if (DateTime.now().isAfter(deadline)) {
+        throw const FormApiException(ApiFailure.unavailable, code: 'timeout');
+      }
+      await Future<void>.delayed(interval);
+    }
+  }
+
   static ApiFailure mapFailure(DioException error) {
     if (error.error is FormatException) return ApiFailure.incompatible;
     final data = error.response?.data;
@@ -126,15 +215,6 @@ class FormApi {
     } on Object {
       throw const FormApiException(ApiFailure.incompatible);
     }
-  }
-
-  Future<int> collectionCount({required bool feed}) async {
-    final data = await _get(feed ? 'v1/looks' : 'v1/wardrobe-items');
-    final records = data[feed ? 'looks' : 'wardrobeItems'];
-    if (records is! List<dynamic>) {
-      throw const FormApiException(ApiFailure.incompatible);
-    }
-    return records.length;
   }
 
   Future<Map<String, dynamic>> request(

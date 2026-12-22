@@ -5,13 +5,13 @@
 # it from /version.json. Building without FORM_VERSION bakes the literal "dev"
 # every time, so a deploy can't be told apart from the previous one.
 #
-#   deploy/ship.sh              # web + api + worker
-#   deploy/ship.sh api worker   # those, plus web for the version stamp
+#   deploy/ship.sh          # web + api (default)
+#   deploy/ship.sh api      # api, plus web for the version stamp
 set -eu
 
 cd "$(dirname "$0")/.."
 
-services="${*:-web api worker}"
+services="${*:-web api}"
 # web carries version.json, so it always rebuilds — otherwise the stamp check
 # below would never see the new version.
 case " $services " in
@@ -24,7 +24,7 @@ export FORM_VERSION
 
 printf 'Shipping [%s] as %s\n' "$services" "$FORM_VERSION"
 # shellcheck disable=SC2086
-docker compose --env-file .env.production -f compose.production.yaml up -d --build $services
+docker compose --env-file .env.production -f compose.production.yaml up -d --build --remove-orphans $services
 
 port="$(sed -n 's/^FORM_WEB_PORT=//p' .env.production)"
 : "${port:=18081}"

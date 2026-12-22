@@ -23,7 +23,7 @@ import 'package:form_mobile/widgets/form_components.dart';
 import 'package:go_router/go_router.dart';
 
 /// "Create look": occasion, must-have pieces, then a deck of free proposals.
-/// [occasion] and [itemIds] preselect the two steps, e.g. from a stack.
+/// [occasion] and [itemIds] preselect optional choices, e.g. from a stack.
 void openCreateLook(
   BuildContext context, {
   String? occasion,

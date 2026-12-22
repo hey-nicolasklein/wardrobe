@@ -15,8 +15,6 @@
     "verify": "npm run typecheck && npm test"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1101.0",
-    "@aws-sdk/s3-request-presigner": "^3.1101.0",
     "@form/contracts": "*",
     "jose": "^6.2.12",
     "pg": "^8.22.0",

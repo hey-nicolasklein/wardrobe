@@ -31,6 +31,6 @@ export function tracedOutfitRanker(ranker: OutfitRanker): OutfitRanker {
         );
       return ranking;
     },
-    { name: 'outfit-ranking', asType: 'generation' },
+    { name: 'outfit-ranking', asType: 'generation', captureInput: false, captureOutput: false },
   );
 }

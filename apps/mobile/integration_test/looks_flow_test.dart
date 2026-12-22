@@ -82,7 +82,7 @@ void main() {
       await _back(tester);
     }
 
-    // Create look: skip both steps, save the first proposal.
+    // Create look: use the defaults and save the first proposal.
     await tester.tap(
       find.byWidgetPredicate(
         (w) => w is FormAddButton && w.label == LocaleKeys.createLook.tr(),
@@ -90,14 +90,8 @@ void main() {
     );
     await _pumpUntil(
       tester,
-      () => _visible(LocaleKeys.createSkip.tr()),
-      'the occasion step',
-    );
-    await tester.tap(find.text(LocaleKeys.createSkip.tr()));
-    await _pumpUntil(
-      tester,
       () => _visible(LocaleKeys.createShowAll.tr()),
-      'the pieces step',
+      'the one-tap proposal button',
     );
     await tester.tap(find.text(LocaleKeys.createShowAll.tr()));
     await _pumpUntil(

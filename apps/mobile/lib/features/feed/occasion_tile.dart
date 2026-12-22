@@ -77,7 +77,9 @@ class OccasionTileState extends State<OccasionTile>
   }
 
   void _handleTap() {
-    unawaited(_tap.forward(from: 0));
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      unawaited(_tap.forward(from: 0));
+    }
     widget.onTap();
   }
 

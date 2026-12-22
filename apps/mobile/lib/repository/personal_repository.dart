@@ -1,17 +1,13 @@
-import 'package:form_mobile/features/settings/reset_confirmation.dart';
 import 'package:form_mobile/services/form_api.dart';
 
+/// In the stateless backend architecture, no wardrobe data lives on the server,
+/// so resetting the wardrobe is purely a local operation (handled by
+/// AccountCacheRepository).
 class PersonalRepository {
   const PersonalRepository(this.api);
 
+  // Kept for constructor compatibility.
   final FormApi? api;
 
-  Future<void> resetWardrobe() async {
-    if (api == null) throw const FormApiException(ApiFailure.unavailable);
-    await api!.request(
-      'v1/personal/reset',
-      method: 'POST',
-      data: {'confirmation': personalResetApiConfirmation},
-    );
-  }
+  Future<void> resetWardrobe() async {}
 }

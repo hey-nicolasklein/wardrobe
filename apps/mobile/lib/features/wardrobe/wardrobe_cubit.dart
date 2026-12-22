@@ -99,7 +99,13 @@ class WardrobeCubit extends Cubit<WardrobeState> {
   );
   void markUnavailable() {
     _availability++;
-    emit(WardrobeState(items: state.items, filter: state.filter));
+    emit(
+      WardrobeState(
+        items: state.items,
+        filter: state.filter,
+        stale: false,
+      ),
+    );
   }
 
   Future<void> loadCache() async {
@@ -110,6 +116,7 @@ class WardrobeCubit extends Cubit<WardrobeState> {
         WardrobeState(
           items: items.isEmpty && !hasSnapshot ? null : items,
           filter: state.filter,
+          stale: false,
         ),
       );
     }

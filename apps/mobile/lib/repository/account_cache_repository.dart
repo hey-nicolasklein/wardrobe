@@ -21,10 +21,11 @@ class AccountCacheRepository {
   final CharacterDraftRepository characterDrafts;
 
   Future<void> clearAfterReset() async {
-    await database.clearAccountCache(scope);
-    await media.clearScope();
-    await _clearIntakeFiles();
+    // Delete draft files BEFORE clearing preferences so lookup succeeds.
     await characterDrafts.clearLocalDraft();
+    await _clearIntakeFiles();
+    await media.clearScope();
+    await database.clearAccountCache(scope);
   }
 
   Future<void> _clearIntakeFiles() async {
