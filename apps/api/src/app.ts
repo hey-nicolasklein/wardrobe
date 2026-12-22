@@ -15,6 +15,7 @@ import {
   ActiveJobLimitError,
   authenticateSession,
   bookStoreEvent,
+  canChooseQuality,
   createSession,
   creditSummary,
   deleteAccount,
@@ -473,7 +474,9 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
       const jobId = await pipeline.submitShelfImage(authenticated.session.id, {
         photoBytes: photo,
         previousShelfImageBytes: previousShelfImage ?? undefined,
-        payload: parsed.data,
+        payload: (await canChooseQuality(database, authenticated.session.id))
+          ? parsed.data
+          : { ...parsed.data, quality: 'low' },
       });
       return context.json({ jobId }, 202);
     } catch (error) {
@@ -628,7 +631,9 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
 
     try {
       const jobId = await pipeline.submitGenerateLook(authenticated.session.id, {
-        payload: parsed.data,
+        payload: (await canChooseQuality(database, authenticated.session.id))
+          ? parsed.data
+          : { ...parsed.data, quality: 'low', size: '768x960' },
         characterSheetBytes: characterSheetBytes ?? undefined,
         basePhotoBytes: basePhotoBytes ?? undefined,
         referenceImageBytes: referenceImageBytes ?? undefined,

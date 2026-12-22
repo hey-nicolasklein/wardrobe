@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:form_mobile/app/form_tokens.dart';
 import 'package:form_mobile/features/feed/composer_cubit.dart';
+import 'package:form_mobile/features/settings/credits_cubit.dart';
 import 'package:form_mobile/features/settings/quality_cubit.dart';
 import 'package:form_mobile/generated/locale_keys.g.dart';
 import 'package:form_mobile/models/wardrobe.dart';
@@ -15,27 +16,30 @@ class QualitySection extends StatelessWidget {
   Widget build(BuildContext context) {
     final qualities = context.watch<QualityCubit>().state;
     final cubit = context.read<QualityCubit>();
+    final tester = context.watch<CreditsCubit>().state?.tester ?? false;
     return FormPanel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            context.tr(LocaleKeys.settings_qualityBody),
-            style: FormTokens.small,
-          ),
-          const SizedBox(height: 16),
-          _QualityRow(
-            label: context.tr(LocaleKeys.feed),
-            selected: qualities.feed,
-            onSelected: cubit.setFeed,
-          ),
-          const SizedBox(height: 16),
-          _QualityRow(
-            label: context.tr(LocaleKeys.visual_wardrobeTab),
-            selected: qualities.wardrobe,
-            onSelected: cubit.setWardrobe,
-          ),
-          const SizedBox(height: 24),
+          if (tester) ...[
+            Text(
+              context.tr(LocaleKeys.settings_qualityBody),
+              style: FormTokens.small,
+            ),
+            const SizedBox(height: 16),
+            _QualityRow(
+              label: context.tr(LocaleKeys.feed),
+              selected: qualities.feed,
+              onSelected: cubit.setFeed,
+            ),
+            const SizedBox(height: 16),
+            _QualityRow(
+              label: context.tr(LocaleKeys.visual_wardrobeTab),
+              selected: qualities.wardrobe,
+              onSelected: cubit.setWardrobe,
+            ),
+            const SizedBox(height: 24),
+          ],
           Text(
             context.tr(LocaleKeys.composerStyleLabel),
             style: FormTokens.body.copyWith(fontWeight: FontWeight.w600),

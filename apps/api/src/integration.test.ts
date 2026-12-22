@@ -9,6 +9,7 @@ import {
   migrateDatabase,
   readDatabaseConfig,
   resetFixtures,
+  setTester,
   type CatalogProvider,
 } from '@form/service';
 import sharp from 'sharp';
@@ -250,6 +251,70 @@ test('RevenueCat webhook books purchased credits once per event', { skip: !runIn
       assert.equal((await send(event)).status, 200);
     }
     assert.equal(await balance(), start + 250);
+  } finally {
+    await database.end();
+  }
+});
+
+test('only testers get the image quality they ask for', { skip: !runIntegration }, async () => {
+  assertFixtureTarget();
+  const database = createDatabase(readDatabaseConfig());
+  try {
+    await migrateDatabase(database);
+    await resetFixtures(database);
+    const app = createApp({
+      checkReadiness: () => checkDependencies(database),
+      database,
+      sessionSecret: 'api-integration-test-secret-at-least-32-chars',
+      provider: stubProvider,
+    });
+    const signIn = await app.request('/v1/auth/sign-in', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fixtureCredentials.empty),
+    });
+    const { session } = (await signIn.json()) as {
+      session: { accountId: string; nativeToken: string };
+    };
+    const headers = { Authorization: `Bearer ${session.nativeToken}` };
+
+    const generatedQuality = async () => {
+      const form = new FormData();
+      form.append('photo', new File([await sampleJpeg()], 'shirt.jpg', { type: 'image/jpeg' }));
+      form.append(
+        'payload',
+        JSON.stringify({
+          metadata: { name: 'Shirt', category: 'top', colors: ['navy'], notes: null },
+          quality: 'high',
+        }),
+      );
+      const submit = await app.request('/v1/pipeline/shelf-image', {
+        method: 'POST',
+        headers,
+        body: form,
+      });
+      assert.equal(submit.status, 202);
+      const { jobId } = (await submit.json()) as { jobId: string };
+      for (let i = 0; i < 80; i += 1) {
+        const poll = await app.request(`/v1/pipeline/jobs/${jobId}`, { headers });
+        const body = (await poll.json()) as { status: string; result?: { quality: string } };
+        if (body.status === 'completed') return body.result!.quality;
+        assert.notEqual(body.status, 'failed');
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      throw new Error('Shelf image never completed.');
+    };
+
+    const credits = async () =>
+      ((await (await app.request('/v1/credits', { headers })).json()) as { tester: boolean })
+        .tester;
+
+    assert.equal(await credits(), false);
+    assert.equal(await generatedQuality(), 'low');
+
+    await setTester(database, session.accountId, true);
+    assert.equal(await credits(), true);
+    assert.equal(await generatedQuality(), 'high');
   } finally {
     await database.end();
   }

@@ -83,7 +83,7 @@ Never set `DEV_SIGN_IN` on a reachable host. The API logs a warning at startup w
 
 Built 2026-12-22. iOS only for now.
 
-| Product ID | Type | Credits | Price (proposed) |
+| Product ID | Type | Credits | Price |
 | --- | --- | --- | --- |
 | `form_pro_monthly` | Auto-renewing subscription, 1 month | 150 per purchase and renewal | €2.99 |
 | `form_credits_100` | Consumable | 100 | €2.99 |
@@ -145,8 +145,10 @@ Real costs from the production backup of 2026-12-15 (51 shelf images, 126 looks)
 - So a credit must sell for at least ~€0.017 to break even when every credit is used.
 - Pro at €2.99 for 150 credits keeps €2.13 and costs at most €1.80. A typical active
   month (10 pieces, 30 looks, ~70 credits) costs about €0.85.
-- Credits cost the same at every quality, the API does not. Before raising the price of
-  quality settings, charge more credits for medium and high, or Pro can go negative.
+- Credits cost the same at every quality, the API does not. So only `tester` accounts may
+  pick medium or high quality or the large look size. The API holds everyone else at low
+  (`canChooseQuality`), and the app hides the pickers. Mark a tester with
+  `npm run accounts:tester -- <email> on`.
 
 ## Next steps
 

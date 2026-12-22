@@ -1387,6 +1387,8 @@ class _GenerateItemState extends State<_GenerateItem> {
 
   String? get _currentQuality => widget.detail.currentImage?.quality;
 
+  bool get _tester => context.read<CreditsCubit>().state?.tester ?? false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -1409,7 +1411,9 @@ class _GenerateItemState extends State<_GenerateItem> {
   Widget build(BuildContext context) {
     final hasShelf = widget.detail.currentImage != null;
     final current = _currentQuality;
+    final tester = context.watch<CreditsCubit>().state?.tester ?? false;
     final downgrade =
+        tester &&
         current != null &&
         qualities.indexOf(_quality) < qualities.indexOf(current);
     return Column(
@@ -1461,17 +1465,18 @@ class _GenerateItemState extends State<_GenerateItem> {
               ],
             ),
           ),
-        _SheetField(
-          label: context.tr(LocaleKeys.imageQuality),
-          child: FormChoiceChips(
-            options: {
-              for (final quality in qualities)
-                quality: context.tr('quality.$quality'),
-            },
-            selected: _quality,
-            onSelected: (value) => setState(() => _quality = value),
+        if (tester)
+          _SheetField(
+            label: context.tr(LocaleKeys.imageQuality),
+            child: FormChoiceChips(
+              options: {
+                for (final quality in qualities)
+                  quality: context.tr('quality.$quality'),
+              },
+              selected: _quality,
+              onSelected: (value) => setState(() => _quality = value),
+            ),
           ),
-        ),
         if (downgrade)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
@@ -1554,7 +1559,7 @@ class _GenerateItemState extends State<_GenerateItem> {
     context.pop(
       ItemCommand.generate(
         widget.detail.wardrobeItem.id,
-        _quality,
+        _tester ? _quality : 'low',
         feedback.isEmpty ? null : feedback,
       ),
     );
