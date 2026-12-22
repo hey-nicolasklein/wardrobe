@@ -263,3 +263,17 @@ flagged on build 9 (ITMS-90683) because geolocator references the API.
   after upload. It was added to FORM Internal by API (`IN_BETA_TESTING`) and has
   German **What to Test** notes.
 - Installation on the physical phone has not been observed.
+
+## Release on 2026-12-22, build 11
+
+Released **0.1.0 (11)** to **Internal** from `main` at `6ea3757`. The forecast now
+credits its source under the panel, "Wetterdaten: DWD (CC BY 4.0), bearbeitet", as
+the CC BY 4.0 licence of the DWD data asks. The weather sheet names the Deutscher
+Wetterdienst in full.
+
+- Stargate serves `6ea3757` (`deploy/ship.sh web`), whose privacy page names Bright
+  Sky and Tailscale Funnel. The app links the nico.so privacy policy.
+- Build `0.1.0 (11)` (`7f9b1ca5-65ca-4356-98be-afd08a99cb39`) reached `VALID` shortly
+  after upload. It was added to FORM Internal by API (`IN_BETA_TESTING`) and has
+  German **What to Test** notes.
+- Installation on the physical phone has not been observed.
