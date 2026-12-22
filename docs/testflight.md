@@ -249,3 +249,17 @@ privacy policy at `https://nico.so/form/privacy`.
   three minutes after upload, with internal state `READY_FOR_BETA_TESTING`. It was
   added to FORM Internal by API and has German **What to Test** notes.
 - Installation on the physical phone has not been observed.
+
+## Release on 2026-12-22, build 10
+
+Released **0.1.0 (10)** to **Internal** from `main` at `36f86da`. Weather comes from
+Bright Sky (DWD data) for the current location only, with city and postcode search
+removed. It also adds `NSLocationAlwaysAndWhenInUseUsageDescription`, which Apple
+flagged on build 9 (ITMS-90683) because geolocator references the API.
+
+- The app change needs no backend change. Stargate runs `0ead51c`, where outfit
+  ranking moved to the OpenAI Decisions API and `TYPESAFE_API_KEY` was removed.
+- Build `0.1.0 (10)` (`174fdddd-2c85-4739-bf1a-991220e27999`) reached `VALID` shortly
+  after upload. It was added to FORM Internal by API (`IN_BETA_TESTING`) and has
+  German **What to Test** notes.
+- Installation on the physical phone has not been observed.
