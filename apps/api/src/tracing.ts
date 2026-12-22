@@ -16,7 +16,7 @@ export async function traceProposals<T>(accountId: string, input: unknown, run: 
   );
 }
 
-/** Records every Jev ranking as a Langfuse generation with model and tokens. */
+/** Records every outfit ranking as a Langfuse generation with model and tokens. */
 export function tracedOutfitRanker(ranker: OutfitRanker): OutfitRanker {
   return observe(
     async (input: Parameters<OutfitRanker>[0]) => {

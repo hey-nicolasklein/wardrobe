@@ -5,7 +5,7 @@ import {
   checkDependencies,
   createDatabase,
   createIdentityTokenVerifier,
-  createJevOutfitRanker,
+  createOpenAIOutfitRanker,
   migrateDatabase,
   OpenAICatalogProvider,
   PipelineManager,
@@ -28,9 +28,9 @@ const database = createDatabase(config);
 await migrateDatabase(database);
 
 const provider = new OpenAICatalogProvider(config.OPENAI_API_KEY, config.OPENAI_API_BASE_URL);
-const outfitRanker = config.TYPESAFE_API_KEY
-  ? tracedOutfitRanker(createJevOutfitRanker(config.TYPESAFE_API_KEY))
-  : undefined;
+const outfitRanker = tracedOutfitRanker(
+  createOpenAIOutfitRanker(config.OPENAI_API_KEY, config.OPENAI_API_BASE_URL),
+);
 
 const pipeline = new PipelineManager(database, provider, outfitRanker, {
   detectionModel: config.OPENAI_DETECTION_MODEL,
