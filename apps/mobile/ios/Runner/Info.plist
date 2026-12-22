@@ -47,6 +47,8 @@
 	<true/>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>FORM uses your approximate location to show the local forecast and suggest clothes for the weather.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>FORM uses your approximate location to show the local forecast and suggest clothes for the weather.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>FORM uses the camera to add clothing photos.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
