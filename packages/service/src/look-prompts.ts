@@ -255,7 +255,7 @@ function computeUsage(
 }
 
 /**
- * Stateless proposal generator: preserves both the fast local-builder + Jev
+ * Stateless proposal generator: preserves both the fast local-builder +
  * ranker path (for wardrobe completion) and the LLM planner path (when ranker
  * is unavailable or completion != 'wardrobe').
  */
@@ -297,7 +297,7 @@ export async function composeStatelessProposals(
     return true;
   };
 
-  // Fast path: build candidate outfits + rank with Jev when completion === 'wardrobe' and ranker is present.
+  // Fast path: build candidate outfits + rank them when completion === 'wardrobe' and ranker is present.
   if (input.completion === 'wardrobe' && deps.outfitRanker) {
     const built = buildOutfits({
       pool: pool.map((item) => ({

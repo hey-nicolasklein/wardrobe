@@ -29,8 +29,6 @@ export type OutfitRanker = (input: {
   signal?: AbortSignal;
 }) => Promise<OutfitRanking | null>;
 
-const typesafeUrl = 'https://api.typesafe.ai/v1/systemone';
-
 const coherenceLevels = [
   'Clashing: the pieces fight in style, formality, season or color',
   'Workable but unremarkable',
@@ -47,68 +45,85 @@ const tasteLevels = [
   'Shares a little with liked_outfits',
   'Close to the style of liked_outfits',
 ];
-// Three questions of about 300 tokens per outfit keep a chunk well inside
-// Jev's 64k tokens per request.
+// Up to three questions per outfit keep a chunk well below the 400 questions
+// one Decisions request allows.
 const outfitsPerRequest = 20;
 
+type DecisionsResponse = {
+  model: string;
+  answers: { name?: string; score?: number }[];
+  usage: { input_tokens: number; output_tokens: number };
+};
+
 /**
- * Ranks outfits with TypeSafe's Jev: one Score per outfit for coherence, with
- * an occasion one for occasion fit, and with liked outfits one for taste.
- * Sends chunks of [outfitsPerRequest] outfits in parallel, gives up after
- * [timeoutMs] and returns null on any failure.
+ * Ranks outfits with OpenAI's Decisions API: one score question per outfit for
+ * coherence, with an occasion one for occasion fit, and with liked outfits one
+ * for taste. Only names, categories, colors and traits leave the server, never
+ * photos. Sends chunks of [outfitsPerRequest] outfits in parallel, gives up
+ * after [timeoutMs] and returns null on any failure.
  */
-export function createJevOutfitRanker(apiKey: string, timeoutMs = 3_000): OutfitRanker {
+export function createOpenAIOutfitRanker(
+  apiKey: string,
+  baseUrl = 'https://api.openai.com/v1',
+  timeoutMs = 5_000,
+): OutfitRanker {
   return async ({ outfits, occasion, liked, signal }) => {
     if (!outfits.length) return null;
     const taste = liked?.length ? liked : null;
     const timeout = AbortSignal.timeout(timeoutMs);
+    const question = (name: string, outfit: RankedPiece[], text: string, levels: string[]) => ({
+      type: 'score',
+      name,
+      instructions: [
+        { type: 'input_text', text },
+        { type: 'input_json', data: { outfit } },
+      ],
+      levels: levels.map((label) => ({ label })),
+    });
     const scoreChunk = async (chunk: RankedPiece[][]) => {
-      const questions: Record<string, unknown> = {};
-      for (const [index, outfit] of chunk.entries()) {
-        questions[`coherence-${index}`] = {
-          type: 'score',
-          instructions: {
-            outfit,
-            question:
-              'How well do the pieces in `outfit` work together as one outfit a person would actually wear, in color, style, formality and season?',
-          },
-          criteria: coherenceLevels,
-        };
-        if (occasion)
-          questions[`occasion-${index}`] = {
-            type: 'score',
-            instructions: { outfit, question: 'How well does `outfit` suit `occasion`?' },
-            criteria: occasionLevels,
-          };
-        if (taste)
-          questions[`taste-${index}`] = {
-            type: 'score',
-            instructions: {
-              outfit,
-              question:
+      const questions = chunk.flatMap((outfit, index) => [
+        question(
+          `coherence-${index}`,
+          outfit,
+          'How well do the pieces in `outfit` work together as one outfit a person would actually wear, in color, style, formality and season?',
+          coherenceLevels,
+        ),
+        ...(occasion
+          ? [question(`occasion-${index}`, outfit, 'How well does `outfit` suit `occasion`?', occasionLevels)]
+          : []),
+        ...(taste
+          ? [
+              question(
+                `taste-${index}`,
+                outfit,
                 'The person filed `liked_outfits` into collections of their own, named in each `collection`. How close does `outfit` come to their taste in color, formality and style?',
-            },
-            criteria: tasteLevels,
-          };
-      }
-      const response = await fetch(typesafeUrl, {
+                tasteLevels,
+              ),
+            ]
+          : []),
+      ]);
+      const response = await fetch(`${baseUrl}/decisions`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         body: JSON.stringify({
-          model: 'jev-latest',
-          state: { occasion, ...(taste ? { liked_outfits: taste } : {}) },
+          model: 'gpt-6-luna',
+          input: [
+            {
+              role: 'user',
+              content: [
+                { type: 'input_json', data: { occasion, ...(taste ? { liked_outfits: taste } : {}) } },
+              ],
+            },
+          ],
           questions,
         }),
       });
-      if (!response.ok) throw new Error(`TypeSafe answered ${response.status}`);
-      const body = (await response.json()) as {
-        model: string;
-        answers: Record<string, { score?: number }>;
-        usage: { input_tokens: number; output_tokens: number };
-      };
-      // Every score on a 0..1 scale, weighing the same.
-      const level = (key: string, levels: string[]) => (body.answers[key]?.score ?? 0) / (levels.length - 1);
+      if (!response.ok) throw new Error(`OpenAI Decisions answered ${response.status}`);
+      const body = (await response.json()) as DecisionsResponse;
+      const answers = new Map(body.answers.map((answer) => [answer.name, answer.score]));
+      // Every score on a 0..1 scale, weighing the same. A refusal counts as 0.
+      const level = (name: string, levels: string[]) => (answers.get(name) ?? 0) / (levels.length - 1);
       const scores = chunk.map((_, index) => {
         const parts = [level(`coherence-${index}`, coherenceLevels)];
         if (occasion) parts.push(level(`occasion-${index}`, occasionLevels));

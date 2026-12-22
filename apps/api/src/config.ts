@@ -47,8 +47,6 @@ export const apiConfigSchema = z.object({
     .int()
     .positive()
     .default(defaultCatalogPricing.detectionOutputPerMillionMicrounits),
-  // Ranks proposed outfits with Jev. Without it, proposals fall back to the LLM planner.
-  TYPESAFE_API_KEY: z.string().min(1).optional(),
   // Comma-separated client IDs accepted as ID token audiences.
   APPLE_CLIENT_IDS: z.string().default(''),
   GOOGLE_CLIENT_IDS: z.string().default(''),
