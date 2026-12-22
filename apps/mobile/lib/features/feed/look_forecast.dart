@@ -6,7 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:form_mobile/app/form_tokens.dart';
 import 'package:form_mobile/features/feed/forecast_scene.dart';
-import 'package:form_mobile/features/feed/weather_city_picker.dart';
+import 'package:form_mobile/features/feed/weather_location_actions.dart';
+import 'package:form_mobile/features/feed/weather_location_sheet.dart';
 import 'package:form_mobile/generated/locale_keys.g.dart';
 import 'package:form_mobile/models/look_weather.dart';
 import 'package:form_mobile/repository/weather_repository.dart';
@@ -41,30 +42,25 @@ class _LookForecastState extends State<LookForecast> {
     unawaited(_restore());
   }
 
+  /// Locates again without prompting when weather was turned on before.
   Future<void> _restore() async {
     try {
-      final city = await widget.repository.city();
+      if (!await widget.repository.enabled() || !mounted) return;
+      final city = await grantedLocation(context.tr(LocaleKeys.weatherHere));
       if (mounted && city != null && _revision == 0) await _load(city);
     } on Object {
-      // Invalid preferences leave the city picker available.
+      // Without a fix the sheet still offers the location.
     }
   }
 
   Future<void> _choose() async {
     final choice = await showFormSheet<({WeatherCity? city})>(
       context: context,
-      builder: (_) =>
-          WeatherCityPicker(repository: widget.repository, current: _city),
+      builder: (_) => WeatherLocationSheet(current: _city),
     );
     if (!mounted || choice == null) return;
-    var city = choice.city;
-    if (city == null && (_city?.fromDevice ?? false)) {
-      // Ending a one-time lookup restores the manually selected city.
-      city = await widget.repository.city();
-    } else if (!(city?.fromDevice ?? false)) {
-      await widget.repository.save(city);
-    }
-    if (mounted) await _load(city);
+    await widget.repository.setEnabled(enabled: choice.city != null);
+    if (mounted) await _load(choice.city);
   }
 
   void _publish() {
@@ -146,10 +142,9 @@ class _LookForecastState extends State<LookForecast> {
               if (city != null)
                 TextButton(
                   style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  onPressed: () =>
-                      unawaited(launchUrl(Uri.https('open-meteo.com', '/'))),
+                  onPressed: () => unawaited(launchUrl(weatherSource)),
                   child: Text(
-                    'Open-Meteo',
+                    'DWD · Bright Sky',
                     style: FormTokens.small.copyWith(color: FormTokens.noteInk),
                   ),
                 ),
@@ -324,8 +319,7 @@ class _ForecastCopy extends StatelessWidget {
           'light' => LocaleKeys.weatherLight,
           _ => LocaleKeys.weatherMid,
         }),
-      if (weather?.sun ?? false)
-        context.tr(LocaleKeys.weatherUv, namedArgs: {'uv': '${day!.uv}'}),
+      if (weather?.sun ?? false) context.tr(LocaleKeys.weatherSun),
     ];
     return advice.join(' ');
   }

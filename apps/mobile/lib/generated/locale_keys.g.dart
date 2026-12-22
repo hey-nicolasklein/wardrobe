@@ -780,13 +780,9 @@ abstract class LocaleKeys {
   static const createPiecesWeather = 'createPiecesWeather';
   static const weatherChoose = 'weatherChoose';
   static const weatherCity = 'weatherCity';
-  static const weatherSearch = 'weatherSearch';
-  static const weatherNone = 'weatherNone';
   static const weatherOff = 'weatherOff';
   static const weatherUnavailable = 'weatherUnavailable';
-  static const weatherSearchFailed = 'weatherSearchFailed';
   static const weatherPrivacy = 'weatherPrivacy';
-  static const weatherRemove = 'weatherRemove';
   static const weatherFree = 'weatherFree';
   static const weatherIgnored = 'weatherIgnored';
   static const weatherPartial = 'weatherPartial';
@@ -805,7 +801,7 @@ abstract class LocaleKeys {
   static const weatherTomorrow = 'weatherTomorrow';
   static const weatherRain = 'weatherRain';
   static const weatherSnow = 'weatherSnow';
-  static const weatherUv = 'weatherUv';
+  static const weatherSun = 'weatherSun';
   static const weatherWarm = 'weatherWarm';
   static const weatherLight = 'weatherLight';
   static const weatherMid = 'weatherMid';

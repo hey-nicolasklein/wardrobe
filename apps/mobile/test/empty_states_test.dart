@@ -173,36 +173,17 @@ class _Location extends GeolocatorPlatform {
 }
 
 class _Weather implements WeatherRepository {
-  _Weather({this.offline = false, this.pending});
+  _Weather({this.offline = false, this.pending, this.on = true});
   final Completer<List<ForecastDay>>? pending;
-  final names = Completer<List<WeatherCity>>();
-  WeatherCity? saved = const WeatherCity('Berlin', 52, 13);
+  final bool offline;
+  bool on;
   WeatherCity? forecastCity;
 
   @override
-  Future<void> save(WeatherCity? city) async => saved = city;
+  Future<bool> enabled() async => on;
 
   @override
-  Future<List<WeatherCity>> search(String query, String language) async {
-    if (query == '66113') {
-      return const [
-        WeatherCity(
-          'Saarbrücken',
-          49,
-          7,
-          region: 'Saarland',
-          country: 'Deutschland',
-          postcode: '66113',
-        ),
-      ];
-    }
-    return names.future;
-  }
-
-  final bool offline;
-
-  @override
-  Future<WeatherCity?> city() async => saved;
+  Future<void> setEnabled({required bool enabled}) async => on = enabled;
 
   @override
   Future<List<ForecastDay>> forecast(WeatherCity city) async {
@@ -210,13 +191,24 @@ class _Weather implements WeatherRepository {
     if (offline) throw const SocketException('offline');
     if (pending != null) return pending!.future;
     return const [
-      ForecastDay(low: -3, high: 2, code: 71, uv: 1),
-      ForecastDay(low: 15, high: 27, code: 61, uv: 7),
+      ForecastDay(low: -3, high: 2, code: 71),
+      ForecastDay(low: 15, high: 27, code: 0),
     ];
   }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Installs a location fake, granted unless [permission] says otherwise.
+_Location _locate({
+  LocationPermission permission = LocationPermission.whileInUse,
+}) {
+  final original = GeolocatorPlatform.instance;
+  final location = _Location()..permission = permission;
+  GeolocatorPlatform.instance = location;
+  addTearDown(() => GeolocatorPlatform.instance = original);
+  return location;
 }
 
 class _Looks implements LookRepository {
@@ -540,6 +532,7 @@ void main() {
   testWidgets('switching days keeps anchors and applies the new forecast', (
     tester,
   ) async {
+    _locate();
     final looks = _Looks();
     await lookSurface(
       tester,
@@ -556,8 +549,7 @@ void main() {
     expect(find.textContaining('Schnee'), findsNothing);
     await tester.tap(find.text('Morgen'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('UV-Index 7'), findsOneWidget);
-    expect(find.textContaining('Regenjacke'), findsOneWidget);
+    expect(find.textContaining('Viel Sonne'), findsOneWidget);
     await tester.tap(find.text('Darum herum kombinieren'));
     await tester.pumpAndSettle();
     final body = looks.proposalBodies.single;
@@ -568,6 +560,7 @@ void main() {
   testWidgets(
     'weather off keeps the city and anchors even after a late forecast',
     (tester) async {
+      _locate();
       final pending = Completer<List<ForecastDay>>();
       final weather = _Weather(pending: pending);
       final looks = _Looks();
@@ -582,10 +575,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ohne Wetter'));
       await tester.pumpAndSettle();
-      pending.complete(await _Weather().forecast(weather.saved!));
+      pending.complete(await _Weather().forecast(weather.forecastCity!));
       await tester.pumpAndSettle();
       expect(find.text('Freie Wahl'), findsOneWidget);
-      expect(weather.saved?.name, 'Berlin');
+      expect(weather.on, isTrue);
       await tester.tap(find.text('Darum herum kombinieren'));
       await tester.pumpAndSettle();
       final body = looks.proposalBodies.single;
@@ -594,47 +587,52 @@ void main() {
     },
   );
 
-  testWidgets('postcode replaces a pending city search without submitting', (
+  testWidgets('weather that was turned on locates again without asking', (
     tester,
   ) async {
-    final weather = _Weather();
-    await lookSurface(tester, const CreateLookPage(), [
-      _piece(category: 'dress'),
-    ], weather: weather);
-    await tester.tap(find.text('Berlin'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), 'London');
-    await tester.pump(const Duration(milliseconds: 350));
-    await tester.enterText(find.byType(TextField), '66113');
-    await tester.pumpAndSettle();
-    weather.names.complete([const WeatherCity('London', 51, 0)]);
-    await tester.pumpAndSettle();
-    expect(find.text('London'), findsNothing);
-    expect(find.text('66113 · Saarland · Deutschland'), findsOneWidget);
-    await tester.tap(find.text('Saarbrücken'));
-    await tester.pumpAndSettle();
-    expect(weather.saved?.name, 'Saarbrücken');
-    expect(find.text('Saarbrücken'), findsOneWidget);
-  });
-
-  Future<(_Weather, _Location)> openLocation(WidgetTester tester) async {
-    final original = GeolocatorPlatform.instance;
-    final location = _Location();
-    GeolocatorPlatform.instance = location;
-    addTearDown(() => GeolocatorPlatform.instance = original);
+    final location = _locate();
     final weather = _Weather();
     await lookSurface(
       tester,
       LookForecast(repository: weather, onChange: (_) {}),
       [],
     );
-    await tester.tap(find.text('Berlin'));
+    expect(find.text('Aktueller Standort'), findsOneWidget);
+    expect(weather.forecastCity?.latitude, 49.24);
+    expect(location.requests, 0);
+  });
+
+  testWidgets('turned-on weather without access waits for a tap', (
+    tester,
+  ) async {
+    final location = _locate(permission: LocationPermission.denied);
+    final weather = _Weather();
+    await lookSurface(
+      tester,
+      LookForecast(repository: weather, onChange: (_) {}),
+      [],
+    );
+    expect(find.text('Wetter für deinen Ort hinzufügen'), findsOneWidget);
+    expect(weather.forecastCity, isNull);
+    expect(location.requests, 0);
+    expect(location.reads, 0);
+  });
+
+  Future<(_Weather, _Location)> openLocation(WidgetTester tester) async {
+    final location = _locate(permission: LocationPermission.denied);
+    final weather = _Weather(on: false);
+    await lookSurface(
+      tester,
+      LookForecast(repository: weather, onChange: (_) {}),
+      [],
+    );
+    await tester.tap(find.text('Wetter für deinen Ort hinzufügen'));
     await tester.pumpAndSettle();
     return (weather, location);
   }
 
   testWidgets(
-    'declining FORM leaves manual search and never requests location',
+    'declining FORM never requests location',
     (tester) async {
       final (weather, location) = await openLocation(tester);
       await tester.tap(find.text('Aktuellen Standort verwenden'));
@@ -645,38 +643,39 @@ void main() {
       await tester.pumpAndSettle();
       expect(location.requests, 0);
       expect(location.reads, 0);
-      expect(weather.saved?.name, 'Berlin');
-      await tester.enterText(find.byType(TextField), '66113');
-      await tester.pumpAndSettle();
-      expect(find.text('Saarbrücken'), findsOneWidget);
+      expect(weather.on, isFalse);
     },
   );
 
-  testWidgets('opt-in requests one rounded fix and keeps the saved city', (
-    tester,
-  ) async {
-    final (weather, location) = await openLocation(tester);
-    await tester.tap(find.text('Aktuellen Standort verwenden'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Weiter'));
-    await tester.pumpAndSettle();
-    expect(location.requests, 1);
-    expect(location.reads, 1);
-    expect(weather.forecastCity?.latitude, 49.24);
-    expect(weather.forecastCity?.longitude, 6.98);
-    expect(weather.saved?.name, 'Berlin');
-    await tester.tap(find.text('Aktueller Standort'));
-    await tester.pumpAndSettle();
-    final stop = find.text('Standort nicht mehr verwenden');
-    expect(
-      tester.getTopLeft(stop).dx,
-      tester.getTopLeft(find.text('Standort aktualisieren')).dx,
-    );
-    await tester.tap(stop);
-    await tester.pumpAndSettle();
-    expect(weather.forecastCity?.name, 'Berlin');
-    expect(location.reads, 1);
-  });
+  testWidgets(
+    'opt-in requests one rounded fix and stopping turns weather off',
+    (
+      tester,
+    ) async {
+      final (weather, location) = await openLocation(tester);
+      await tester.tap(find.text('Aktuellen Standort verwenden'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Weiter'));
+      await tester.pumpAndSettle();
+      expect(location.requests, 1);
+      expect(location.reads, 1);
+      expect(weather.forecastCity?.latitude, 49.24);
+      expect(weather.forecastCity?.longitude, 6.98);
+      expect(weather.on, isTrue);
+      await tester.tap(find.text('Aktueller Standort'));
+      await tester.pumpAndSettle();
+      final stop = find.text('Standort nicht mehr verwenden');
+      expect(
+        tester.getTopLeft(stop).dx,
+        tester.getTopLeft(find.text('Standort aktualisieren')).dx,
+      );
+      await tester.tap(stop);
+      await tester.pumpAndSettle();
+      expect(weather.on, isFalse);
+      expect(find.text('Wetter für deinen Ort hinzufügen'), findsOneWidget);
+      expect(location.reads, 1);
+    },
+  );
 
   testWidgets('existing permission goes straight to a one-time forecast', (
     tester,
@@ -691,7 +690,7 @@ void main() {
     expect(find.text('Aktueller Standort'), findsOneWidget);
   });
 
-  testWidgets('denied or disabled location leaves manual alternatives', (
+  testWidgets('denied or disabled location points to Settings', (
     tester,
   ) async {
     final (weather, location) = await openLocation(tester);
@@ -709,13 +708,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('Ortungsdienste'), findsOneWidget);
     expect(location.reads, 0);
-    expect(weather.saved?.name, 'Berlin');
-    expect(find.byType(TextField), findsOneWidget);
+    expect(weather.on, isFalse);
   });
 
   testWidgets('forecast captions never double up or move the tabs mid-switch', (
     tester,
   ) async {
+    _locate();
     await lookSurface(
       tester,
       LookForecast(repository: _Weather(), onChange: (_) {}),
@@ -741,7 +740,7 @@ void main() {
       expect(tester.getCenter(tab), origin);
     }
     await tester.pumpAndSettle();
-    expect(find.text('Regen'), findsOneWidget);
+    expect(find.text('Sonnig'), findsOneWidget);
     expect(tester.getCenter(tab), origin);
     await tester.tap(find.text('Ohne Wetter'));
     await tester.pump(const Duration(milliseconds: 70));
@@ -754,6 +753,7 @@ void main() {
   testWidgets('weather failure keeps one-tap suggestions available', (
     tester,
   ) async {
+    _locate();
     final looks = _Looks();
     await lookSurface(
       tester,

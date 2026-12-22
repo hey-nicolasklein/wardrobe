@@ -9,8 +9,29 @@ import 'package:form_mobile/generated/locale_keys.g.dart';
 import 'package:form_mobile/repository/weather_repository.dart';
 import 'package:geolocator/geolocator.dart';
 
-/// These actions are only mounted while the manual search field is empty.
-/// Dismissing the picker or starting a search discards any pending fix.
+/// Reads a rounded position only when location access is already granted.
+/// Never prompts, so it can restore the forecast quietly.
+Future<WeatherCity?> grantedLocation(String name) async {
+  if (!await Geolocator.isLocationServiceEnabled()) return null;
+  final permission = await Geolocator.checkPermission();
+  if (permission != LocationPermission.whileInUse &&
+      permission != LocationPermission.always) {
+    return null;
+  }
+  return _read(name);
+}
+
+Future<WeatherCity> _read(String name) async {
+  final position = await Geolocator.getCurrentPosition(
+    locationSettings: const LocationSettings(
+      accuracy: LocationAccuracy.low,
+      timeLimit: Duration(seconds: 12),
+    ),
+  );
+  return WeatherCity.current(name, position.latitude, position.longitude);
+}
+
+/// Dismissing the sheet discards any pending fix.
 class WeatherLocationActions extends StatefulWidget {
   const WeatherLocationActions({required this.current, super.key});
   final WeatherCity? current;
@@ -56,18 +77,8 @@ class _WeatherLocationActionsState extends State<WeatherLocationActions> {
         return;
       }
       setState(() => _locating = true);
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.low,
-          timeLimit: Duration(seconds: 12),
-        ),
-      );
+      final city = await _read(context.tr(LocaleKeys.weatherHere));
       if (!mounted || !route.isCurrent) return;
-      final city = WeatherCity.current(
-        context.tr(LocaleKeys.weatherHere),
-        position.latitude,
-        position.longitude,
-      );
       Navigator.pop(context, (city: city));
     } on LocationServiceDisabledException {
       _notice = LocaleKeys.weatherDisabled;
@@ -99,27 +110,22 @@ class _WeatherLocationActionsState extends State<WeatherLocationActions> {
               icon: _locating
                   ? const CupertinoActivityIndicator(radius: 8)
                   : Icon(
-                      widget.current?.fromDevice == true
-                          ? Icons.refresh_rounded
-                          : Icons.near_me_outlined,
+                      widget.current == null
+                          ? Icons.near_me_outlined
+                          : Icons.refresh_rounded,
                     ),
               label: context.tr(switch (widget.current) {
                 _ when _locating => LocaleKeys.weatherLocating,
-                WeatherCity(fromDevice: true) =>
-                  LocaleKeys.weatherRefreshLocation,
-                _ => LocaleKeys.weatherUseLocation,
+                null => LocaleKeys.weatherUseLocation,
+                _ => LocaleKeys.weatherRefreshLocation,
               }),
               onPressed: _busy ? null : _locate,
             ),
-            if (widget.current case final current?) ...[
+            if (widget.current != null) ...[
               const Divider(height: 1, indent: 48, endIndent: 16),
               _LocationRow(
                 icon: const Icon(Icons.location_off_outlined),
-                label: context.tr(
-                  current.fromDevice
-                      ? LocaleKeys.weatherEndLocation
-                      : LocaleKeys.weatherRemove,
-                ),
+                label: context.tr(LocaleKeys.weatherEndLocation),
                 onPressed: () => Navigator.pop(context, (city: null)),
               ),
             ],
