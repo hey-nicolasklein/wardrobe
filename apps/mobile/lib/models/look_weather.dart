@@ -63,13 +63,11 @@ class ForecastDay {
     required this.low,
     required this.high,
     required this.code,
-    required this.uv,
   });
 
   final int low;
   final int high;
   final int code;
-  final int uv;
 
   // WMO codes for snowfall, snow grains and snow showers.
   bool get snowy => const {71, 73, 75, 77, 85, 86}.contains(code);
@@ -83,6 +81,8 @@ class ForecastDay {
         : 'mid',
     snow: snowy,
     rain: wet,
-    sun: uv >= 6,
+    // A clear or mostly clear warm day stands in for a high UV index,
+    // which the forecast does not include.
+    sun: code <= 2 && high >= 22,
   );
 }

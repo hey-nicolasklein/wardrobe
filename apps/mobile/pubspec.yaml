@@ -51,6 +51,5 @@ flutter:
         - asset: assets/fonts/LibreBaskerville.ttf
   assets:
     - assets/translations/
-    - assets/weather/de-postcodes.tsv.gz
     - assets/icons/
     - assets/onboarding/

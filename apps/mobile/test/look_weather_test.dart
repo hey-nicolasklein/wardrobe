@@ -30,48 +30,73 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'German postcode lookup works offline and retains leading zeroes',
-    () async {
-      final db = AppDatabase(NativeDatabase.memory());
-      final repository = WeatherRepository(db);
-      addTearDown(db.close);
-      addTearDown(repository.close);
-
-      final result = (await repository.search(' 66113 ', 'de')).single;
-      expect(result.name, 'Saarbrücken');
-      expect(result.region, 'Saarland');
-      expect(result.country, 'Deutschland');
-      expect(result.latitude, closeTo(49.24, 0.05));
-      expect(result.longitude, closeTo(6.98, 0.05));
-      await repository.save(result);
-      expect((await repository.city())!.toJson(), result.toJson());
-      final places = await repository.search('01067', 'en');
-      expect(places.first.name, 'Dresden');
-      expect(places.first.postcode, '01067');
-      expect(places.first.latitude, closeTo(51.05, 0.05));
-      expect(places.length, greaterThan(1));
-      expect(await repository.search('00000', 'de'), isEmpty);
-      expect(await repository.search('6611', 'de'), isEmpty);
-    },
-  );
-
-  test(
-    'two-day forecast keeps simultaneous rain and UV, distinguishes snow',
+    'Bright Sky hours fold into local days with rain and snow',
     () {
-      final days = WeatherRepository.parseDays({
-        'temperature_2m_min': [13.2, -4],
-        'temperature_2m_max': [28.1, 1],
-        'weather_code': [95, 86],
-        'uv_index_max': [6.1, null],
-      });
+      final today = DateTime(2026, 7, 2);
+      Map<String, dynamic> hour(
+        int day,
+        int time,
+        double temperature,
+        String condition,
+      ) => {
+        'timestamp': today
+            .add(Duration(days: day, hours: time))
+            .toUtc()
+            .toIso8601String(),
+        'temperature': temperature,
+        'condition': condition,
+        'cloud_cover': 90,
+        'precipitation': condition == 'rain' ? 1.2 : 0,
+      };
+      final days = WeatherRepository.parseDays([
+        // A cold night outside the daytime window still sets the low.
+        hour(0, 3, 13.2, 'snow'),
+        for (var time = 7; time <= 21; time++)
+          hour(
+            0,
+            time,
+            18 + time / 2,
+            time.isEven ? 'rain' : 'dry',
+          ),
+        for (var time = 0; time < 24; time++)
+          hour(1, time, -4 + time / 5, 'snow'),
+        // The day after tomorrow is ignored.
+        hour(2, 12, 30, 'thunderstorm'),
+      ], today);
+      expect(days.first.low, 13);
+      expect(days.first.high, 29);
       expect(days.first.weather.rain, isTrue);
-      expect(days.first.weather.sun, isTrue);
+      expect(days.first.weather.sun, isFalse);
       expect(days.first.weather.warmth, 'light');
       expect(days.last.weather.snow, isTrue);
       expect(days.last.weather.rain, isFalse);
       expect(days.last.weather.warmth, 'warm');
     },
   );
+
+  test('a warm clear day counts as sunny, a cloudy one does not', () {
+    final today = DateTime(2026, 7, 2);
+    List<Map<String, dynamic>> day(int offset, int cloud) => [
+      for (var time = 0; time < 24; time++)
+        {
+          'timestamp': today
+              .add(Duration(days: offset, hours: time))
+              .toUtc()
+              .toIso8601String(),
+          'temperature': 24.0,
+          'condition': 'dry',
+          'cloud_cover': cloud,
+        },
+    ];
+    final days = WeatherRepository.parseDays([
+      ...day(0, 10),
+      ...day(1, 95),
+    ], today);
+    expect(days.first.code, 0);
+    expect(days.first.weather.sun, isTrue);
+    expect(days.last.code, 3);
+    expect(days.last.weather.sun, isFalse);
+  });
 
   test('seasonal fallback reverses in the southern hemisphere', () {
     expect(LookWeather.season(DateTime(2026, 12), 52).warmth, 'warm');
