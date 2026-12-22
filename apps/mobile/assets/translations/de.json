@@ -791,6 +791,8 @@
   "weatherCity": "Wetter an deinem Standort",
   "weatherOff": "Ohne Wetter",
   "weatherUnavailable": "Wetter nicht verfügbar. FORM nutzt die Jahreszeit.",
+  "weatherCredit": "Wetterdaten: DWD (CC BY 4.0), bearbeitet",
+  "weatherCreditFull": "Wetterdaten: Deutscher Wetterdienst (DWD) via Bright Sky, CC BY 4.0, zu Tagesvorhersagen zusammengefasst ↗",
   "weatherPrivacy": "Bright Sky erhält auf etwa einen Kilometer gerundete Koordinaten für die Vorhersage. FORM merkt sich nur, dass du das Wetter eingeschaltet hast, nicht deinen Standort.",
   "weatherFree": "Freie Wahl",
   "weatherIgnored": "Wetter und Jahreszeit spielen bei diesem Look keine Rolle.",
