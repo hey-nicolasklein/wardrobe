@@ -11,11 +11,9 @@ import 'package:form_mobile/generated/locale_keys.g.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-/// The public privacy policy, served by nginx on the production host.
-/// The same URL is entered in App Store Connect.
-final Uri privacyPolicyUrl = Uri.parse(
-  'https://stargate.stork-platy.ts.net:8443/privacy.html',
-);
+/// The public privacy policy on nico.so. The same URL is entered in App
+/// Store Connect.
+final Uri privacyPolicyUrl = Uri.parse('https://nico.so/form/privacy');
 
 /// App version, the connection state and the privacy policy. Server,
 /// environment and contract details live one tap deeper on the server page.
