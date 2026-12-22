@@ -233,3 +233,19 @@ app-support media) backed by the stateless AI pipeline (contract version 6).
   assigned to **Internal** (`IN_BETA_TESTING`) with Nicolas's existing tester
   account (`nicolasklein1998@gmail.com`). Installation on the physical phone has
   not been observed.
+
+## Release on 2026-12-22, build 9
+
+Released **0.1.0 (9)** to **Internal** from `main` at `e37a258`. It adds credit
+purchases through RevenueCat (`REVENUECAT_IOS_API_KEY` in the ignored
+`.env.production.json`), holds non-testers at low image quality, and links the
+privacy policy at `https://nico.so/form/privacy`.
+
+- Build 8 already existed in App Store Connect (uploaded 2026-12-15), so 9 was the
+  next unused number.
+- The backend went live first: stargate runs `e37a258` (`deploy/ship.sh api`), with
+  `REVENUECAT_WEBHOOK_AUTH` set and `REVENUECAT_SANDBOX_CREDITS=true` for testing.
+- Build `0.1.0 (9)` (`cf9992dc-cbaf-4d2e-bc43-cb7a80490da1`) reached `VALID` about
+  three minutes after upload, with internal state `READY_FOR_BETA_TESTING`. It was
+  added to FORM Internal by API and has German **What to Test** notes.
+- Installation on the physical phone has not been observed.
