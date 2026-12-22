@@ -23,7 +23,7 @@ import type { OutfitRanker, RankedPiece } from './outfit-ranker.js';
 export const lookModel = 'gpt-image-2.5-flare';
 export const lookPlannerModel = 'gpt-5.4-mini';
 export const lookPromptVersion = 'real-camera-identity-v7';
-export const tryOnPromptVersion = 'try-on-v2';
+export const tryOnPromptVersion = 'try-on-v3';
 
 // Feed cards show looks at phone width, so the multi-megabyte PNG original is
 // shrunk to a WebP of this width for them.
@@ -189,13 +189,17 @@ function describeGarments(items: GarmentPromptItem[]) {
 
 const garmentPairing = `Each view pairs a narrow, clean generated shelf view on the left with the larger cropped original photo on the right. Treat the original photo as the ground truth for colors, material, texture, construction, and distinctive details; use the shelf view to clarify its complete silhouette. Every view is scaled to fill its cell, so cell size says nothing about garment size: take each garment's real length, volume, and fit when worn from the original photo, and keep long or bulky pieces such as coats as long and voluminous as they are there.`;
 
+// The garment board holds the user's own source photos, often from the same
+// shoot as the base photo, so the model tends to copy the board's grid. The
+// prompt states the single-photo output first and fences the board off as a
+// reference sheet.
 export function tryOnPrompt(items: GarmentPromptItem[]) {
   const garments = describeGarments(items);
   const references =
     items.length > 1
-      ? `The second reference is one ordered board of clothing items. Its cells are row-major, from left to right and then top to bottom, matching this order: ${items.map((item, index) => `${index + 1}. ${item.name}`).join('; ')}. ${garmentPairing} Use each cell only for its matching item.`
-      : `The second reference shows the clothing item. ${garmentPairing}`;
-  return `Recreate the first reference as one new photorealistic 4:5 photo that matches it closely: the same person, face, hairstyle, build, pose, framing, camera angle, background, light, and photo quality. The outfit is the one from the first reference, styled with ${garments} in that category. ${references} The referenced items are faithful in color, material, and details and sit naturally on the pose. No text, watermarks, or collage panels.`;
+      ? `The second reference is a reference sheet, not a layout: one ordered board of clothing items. Its cells are row-major, from left to right and then top to bottom, matching this order: ${items.map((item, index) => `${index + 1}. ${item.name}`).join('; ')}. ${garmentPairing} Use each cell only for its matching item.`
+      : `The second reference is a reference sheet, not a layout: it shows the clothing item. ${garmentPairing}`;
+  return `Output exactly one single photograph: one person, one moment, one continuous frame. Recreate the first reference as one new photorealistic 4:5 photo that matches it closely: the same person, face, hairstyle, build, pose, framing, camera angle, background, light, and photo quality. Change only the clothes: the person now wears ${garments}, each replacing what they wore in that category in the first reference. ${references} The sheet only tells you what the garments look like. Its grid, cells, cut-outs, people, and backgrounds must never appear in the output. The referenced items are faithful in color, material, and details and sit naturally on the pose. No grids, split frames, side-by-side views, repeated people, collage panels, borders, text, or watermarks.`;
 }
 
 export function lookPrompt(
