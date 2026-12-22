@@ -54,6 +54,12 @@ export const apiConfigSchema = z.object({
   GOOGLE_CLIENT_IDS: z.string().default(''),
   // Password-free sign-in for any email. Never enable outside local development.
   DEV_SIGN_IN: z.stringbool().default(false),
+  // The Authorization header value set on the RevenueCat webhook. Empty turns
+  // POST /v1/billing/revenuecat off.
+  REVENUECAT_WEBHOOK_AUTH: z.string().default(''),
+  // Book credits for sandbox (TestFlight, Xcode) purchases. Testers pay
+  // nothing for those, so keep it off except while testing the purchase flow.
+  REVENUECAT_SANDBOX_CREDITS: z.stringbool().default(false),
 });
 
 export type ApiConfig = z.infer<typeof apiConfigSchema>;

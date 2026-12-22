@@ -1,4 +1,5 @@
 export * from './auth.js';
+export * from './billing.js';
 export * from './catalog-images.js';
 export * from './catalog-provider.js';
 export * from './config.js';

@@ -499,7 +499,7 @@
     "uploadIntentNotFound": "The upload expired. Start the upload again.",
     "uploadMissing": "The upload is incomplete. Try the upload again.",
     "wardrobeItemNotFound": "This wardrobe item is no longer available.",
-    "insufficientCredits": "Not enough credits for this generation.",
+    "insufficientCredits": "Not enough credits. Get more under Settings → Credits.",
     "tooManyActiveJobs": "Several generations are already running. Wait until one finishes.",
     "rateLimited": "Too many attempts. Try again in a minute.",
     "invalidIdentityToken": "Sign-in was not accepted. Please try again."
@@ -855,5 +855,18 @@
   "createNeedsTop": "Choose a piece. For free suggestions, add a top or a dress you own with a catalog image.",
   "createNeedsCore": "Choose a piece. For free suggestions, you need a dress or a top with pants or a skirt you own, all with catalog images.",
   "createSelectionUnavailable": "A selected piece isn’t ready right now. Choose your pieces again.",
-  "createCategoryUnavailable": "A selected category still needs a piece with a catalog image. Adjust the categories or add a piece."
+  "createCategoryUnavailable": "A selected category still needs a piece with a catalog image. Adjust the categories or add a piece.",
+  "store": {
+    "title": "More credits",
+    "body": "Credits never expire.",
+    "proTitle": "FORM Pro",
+    "proDetail": "150 credits every month",
+    "packTitle": "100 credits",
+    "packDetail": "One-time purchase",
+    "buying": "Adding your credits …",
+    "failed": "The store is unavailable right now. Try again later.",
+    "renewal": "FORM Pro renews monthly until you cancel it in your Apple account settings.",
+    "restore": "Restore purchases",
+    "terms": "Terms of use"
+  }
 }

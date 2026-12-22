@@ -13,6 +13,7 @@ class AppConfig {
     this.devMode = false,
     this.devEmail = '',
     this.devPassword = '',
+    this.revenueCatApiKey = '',
   });
 
   factory AppConfig.fromEnvironment() => const AppConfig(
@@ -24,6 +25,7 @@ class AppConfig {
     devMode: bool.fromEnvironment('DEV_MODE'),
     devEmail: String.fromEnvironment('DEV_EMAIL'),
     devPassword: String.fromEnvironment('DEV_PASSWORD'),
+    revenueCatApiKey: String.fromEnvironment('REVENUECAT_IOS_API_KEY'),
   );
 
   final String apiBaseUrl;
@@ -44,6 +46,10 @@ class AppConfig {
   final bool devMode;
   final String devEmail;
   final String devPassword;
+
+  /// RevenueCat's public iOS SDK key. Public keys may ship in the app.
+  /// Empty hides credit purchases.
+  final String revenueCatApiKey;
 
   bool get devSignIn =>
       devMode && devEmail.isNotEmpty && devPassword.isNotEmpty;

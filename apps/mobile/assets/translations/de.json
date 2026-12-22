@@ -499,7 +499,7 @@
     "uploadIntentNotFound": "Der Upload ist abgelaufen. Starte den Upload erneut.",
     "uploadMissing": "Der Upload ist unvollständig. Versuche den Upload erneut.",
     "wardrobeItemNotFound": "Dieses Kleidungsstück ist nicht mehr verfügbar.",
-    "insufficientCredits": "Nicht genug Credits für diese Generierung.",
+    "insufficientCredits": "Nicht genug Credits. Mehr bekommst du unter Einstellungen → Credits.",
     "tooManyActiveJobs": "Es laufen schon mehrere Generierungen. Warte, bis eine fertig ist.",
     "rateLimited": "Zu viele Versuche. Probier es in einer Minute erneut.",
     "invalidIdentityToken": "Die Anmeldung wurde nicht akzeptiert. Bitte versuche es erneut."
@@ -855,5 +855,18 @@
   "createNeedsTop": "Wähle ein Stück aus. Für freie Vorschläge ergänze ein Oberteil oder ein Kleid mit Katalogbild in deinem Besitz.",
   "createNeedsCore": "Wähle ein Stück aus. Für freie Vorschläge brauchst du ein Kleid oder ein Oberteil mit Hose oder Rock in deinem Besitz, jeweils mit Katalogbild.",
   "createSelectionUnavailable": "Ein gewähltes Stück ist gerade nicht bereit. Wähle deine Stücke noch einmal aus.",
-  "createCategoryUnavailable": "Für eine gewählte Kategorie fehlt noch ein Stück mit Katalogbild. Passe die Kategorien an oder ergänze ein Stück."
+  "createCategoryUnavailable": "Für eine gewählte Kategorie fehlt noch ein Stück mit Katalogbild. Passe die Kategorien an oder ergänze ein Stück.",
+  "store": {
+    "title": "Mehr Credits",
+    "body": "Credits verfallen nicht.",
+    "proTitle": "FORM Pro",
+    "proDetail": "150 Credits jeden Monat",
+    "packTitle": "100 Credits",
+    "packDetail": "Einmaliger Kauf",
+    "buying": "Deine Credits kommen …",
+    "failed": "Der Store ist gerade nicht erreichbar. Versuch es später noch einmal.",
+    "renewal": "FORM Pro verlängert sich monatlich, bis du es in deinen Apple-Account-Einstellungen kündigst.",
+    "restore": "Käufe wiederherstellen",
+    "terms": "Nutzungsbedingungen"
+  }
 }

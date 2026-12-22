@@ -1,6 +1,6 @@
 # Accounts, credits, and billing
 
-Status as of 2026-09-26. Target: a few thousand users at most, a few hundred in
+Status as of 2026-12-22. Target: a few thousand users at most, a few hundred in
 the first months. Build what holds at that size, and keep every step replaceable.
 
 ## Decisions
@@ -79,33 +79,79 @@ Never set `DEV_SIGN_IN` on a reachable host. The API logs a warning at startup w
 - App config: `GOOGLE_IOS_CLIENT_ID` and `GOOGLE_SERVER_CLIENT_ID` in `.env.<flavor>.json`.
 - API: `GOOGLE_CLIENT_IDS=<ios client id>,<web client id>`. Android tokens carry the web client ID as their audience.
 
-## Unit economics (estimate from the rate cards)
+## Store purchases (RevenueCat)
 
-| Action | Cost |
-| --- | --- |
-| Detection (gpt-5.4-mini) | ~$0.001–0.003 |
-| Shelf image (gpt-image-2.5-flare, 1536 output tokens) | ~$0.06 |
-| Look 768×960 with references | ~$0.08–0.12 |
+Built 2026-12-22. iOS only for now.
 
-- Onboarding (30 items): ~$2 once. Active user: ~$2.50/month. Heavy user: $10+.
-- Credit value today: 1 credit ≈ $0.05–0.06 of API cost.
-- Check this against `/v1/generation-costs` before fixing prices.
+| Product ID | Type | Credits | Price (proposed) |
+| --- | --- | --- | --- |
+| `form_pro_monthly` | Auto-renewing subscription, 1 month | 150 per purchase and renewal | €2.99 |
+| `form_credits_100` | Consumable | 100 | €2.99 |
 
-## Pricing proposal (not built)
+- The app logs in to RevenueCat with our account ID (`StoreRepository`). Purchases show on
+  Settings → Credits when `REVENUECAT_IOS_API_KEY` is set in the app's env file.
+- RevenueCat calls `POST /v1/billing/revenuecat` with the Authorization header set to
+  `REVENUECAT_WEBHOOK_AUTH`. `bookStoreEvent` (`packages/service/src/billing.ts`) books a
+  `purchase` ledger row for `INITIAL_PURCHASE`, `RENEWAL` and `NON_RENEWING_PURCHASE`.
+  The RevenueCat event ID is unique in the ledger, so retries book nothing.
+- Credits never expire. Cancellations and expirations book nothing. Store refunds are not
+  taken back yet.
+- Sandbox purchases (TestFlight, Xcode) are free for testers. They book credits only with
+  `REVENUECAT_SANDBOX_CREDITS=true`. Keep it off on production except while testing.
+- The app polls `/v1/credits` for up to 30 seconds after a purchase until the balance grows.
 
-- **Free**: 40 credits once at sign-up. One grant per Apple/Google identity.
-- **Pro**: €7.99/month for 150 credits. At €5.99 the margin only holds if people leave credits unused.
-- **Pack**: 100 credits for €4.99.
-- Apple and Google take 15% under their small business programs. Prices include VAT.
+### Setup checklist
 
-## Next steps (not started)
+Products are tied to the production bundle ID `de.nicolasklein.form`, so the development
+flavor shows no offers. Test purchases with a TestFlight build and a sandbox tester.
+
+1. Sign the Paid Apps agreement and add bank and tax details:
+   <https://appstoreconnect.apple.com/business>
+2. Join the Small Business Program (15% instead of 30%):
+   <https://developer.apple.com/app-store/small-business-program/>
+3. In App Store Connect, open FORM (`6819834922`) → Monetization:
+   - Subscriptions: group "FORM Pro", product `form_pro_monthly`, 1 month, €2.99.
+   - In-App Purchases: consumable `form_credits_100`, €2.99.
+   - Each needs a display name, a description and a review screenshot of Settings → Credits.
+4. Create an In-App Purchase key under Users and Access → Integrations → In-App Purchase:
+   <https://appstoreconnect.apple.com/access/integrations/api/subs>
+5. Create the RevenueCat project and add the App Store app with bundle ID
+   `de.nicolasklein.form` and the key from step 4: <https://app.revenuecat.com/signup>
+6. In RevenueCat, import both products and create the `default` offering with a monthly
+   package (`form_pro_monthly`) and a custom package (`form_credits_100`). Make it current.
+   No entitlement is needed; the server books credits.
+7. Copy the iOS public SDK key (`appl_…`) into `REVENUECAT_IOS_API_KEY` in
+   `apps/mobile/.env.production.json`.
+8. Add a webhook under Integrations → Webhooks with the URL
+   `https://stargate.stork-platy.ts.net:8443/v1/billing/revenuecat` and a random
+   Authorization header value. Put the same value into `REVENUECAT_WEBHOOK_AUTH` in
+   `.env.production` on stargate.
+9. Paste RevenueCat's App Store Server Notifications URL into App Store Connect → App
+   Information, so renewals reach RevenueCat right away.
+10. Create a sandbox tester: <https://appstoreconnect.apple.com/access/users/sandbox>
+
+## Unit economics (measured)
+
+Real costs from the production backup of 2026-12-15 (51 shelf images, 126 looks):
+
+| Action | Credits | Low quality | Medium | High |
+| --- | --- | --- | --- | --- |
+| Detection | 0 | ~$0.001 | | |
+| Shelf image | 1 | ~$0.013 | | ~$0.087 (up to $0.20) |
+| Look | 2 | ~$0.020 | ~$0.050 | |
+
+- At low quality 1 credit costs about €0.012 of API spend.
+- Of every euro a customer pays, about €0.71 arrives (19% VAT, 15% Apple small business).
+- So a credit must sell for at least ~€0.017 to break even when every credit is used.
+- Pro at €2.99 for 150 credits keeps €2.13 and costs at most €1.80. A typical active
+  month (10 pieces, 30 looks, ~70 credits) costs about €0.85.
+- Credits cost the same at every quality, the API does not. Before raising the price of
+  quality settings, charge more credits for medium and high, or Pro can go negative.
+
+## Next steps
 
 1. **Credit visibility in the app.** Show the balance from `/v1/credits` in Settings and the composer, and map 402 to a clear upgrade message.
-2. **RevenueCat.** Store purchases on iOS and Android. It is free up to $2.5k monthly tracked revenue, then 1%.
-   - New `entitlements` table (account_id, plan, period_end, store, original_transaction_id).
-   - A webhook `POST /v1/billing/revenuecat` books `grant` entries: the monthly allowance on each renewal, and packs on purchase.
-   - Use our account ID as the RevenueCat app user ID.
-   - Add Stripe only if a web checkout becomes necessary.
+2. **RevenueCat.** Built for iOS, see above. Android needs the Play products and the Android SDK key. RevenueCat is free up to $2.5k monthly tracked revenue, then 1%.
 3. **Public host.** stargate stays private. For real users:
    - Hetzner VPS (~€10–20/month) with Docker Compose (API, worker, web), managed or backed-up Postgres, and S3-compatible storage (Cloudflare R2 or Hetzner Object Storage, ~€5/month).
    - Caddy for TLS. Offsite nightly `pg_dump`.
