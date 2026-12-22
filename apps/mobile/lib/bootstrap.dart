@@ -30,6 +30,7 @@ import 'package:form_mobile/repository/media_repository.dart';
 import 'package:form_mobile/repository/personal_repository.dart';
 import 'package:form_mobile/repository/preferences_repository.dart';
 import 'package:form_mobile/repository/server_repository.dart';
+import 'package:form_mobile/repository/store_repository.dart';
 import 'package:form_mobile/repository/wardrobe_repository.dart';
 import 'package:form_mobile/repository/weather_repository.dart';
 import 'package:form_mobile/services/app_database.dart';
@@ -82,6 +83,7 @@ Future<void> bootstrap(
     appleEnabled: config.appleSignIn,
   );
   final server = api == null ? null : ServerRepository(api);
+  final store = StoreRepository(apiKey: config.revenueCatApiKey, api: api);
 
   final collectionCountsRepository = CollectionCountsRepository(
     database,
@@ -209,6 +211,7 @@ Future<void> bootstrap(
         RepositoryProvider<AccountCacheRepository>.value(value: accountCache),
         RepositoryProvider<PersonalRepository>.value(value: personal),
         RepositoryProvider<AuthRepository>.value(value: auth),
+        RepositoryProvider<StoreRepository>.value(value: store),
         RepositoryProvider<PreferencesRepository>.value(value: preferences),
         if (api != null)
           RepositoryProvider<FormApi>(

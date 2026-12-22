@@ -61,6 +61,10 @@ const app = createApp({
     google: clientIds(config.GOOGLE_CLIENT_IDS),
   }),
   devSignIn: config.DEV_SIGN_IN,
+  revenueCat: {
+    webhookAuth: config.REVENUECAT_WEBHOOK_AUTH,
+    grantSandbox: config.REVENUECAT_SANDBOX_CREDITS,
+  },
 });
 
 if (config.DEV_SIGN_IN)

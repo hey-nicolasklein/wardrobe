@@ -777,7 +777,10 @@ class FeedPage extends StatelessWidget {
                       ),
                     ),
                   ),
-                if (look.isGenerated && look.quality != 'high' && !look.isTryOn)
+                if (look.isGenerated &&
+                    look.quality != 'high' &&
+                    !look.isTryOn &&
+                    (context.read<CreditsCubit>().state?.tester ?? false))
                   _MenuRow(
                     label: context.tr(LocaleKeys.lookUpgrade),
                     cost: cost,

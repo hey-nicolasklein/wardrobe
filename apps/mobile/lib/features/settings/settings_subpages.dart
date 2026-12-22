@@ -1,5 +1,6 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:form_mobile/features/settings/account_section.dart';
 import 'package:form_mobile/features/settings/cache_section.dart';
 import 'package:form_mobile/features/settings/character/character_section.dart';
@@ -11,17 +12,23 @@ import 'package:form_mobile/features/settings/quality_section.dart';
 import 'package:form_mobile/features/settings/reset_section.dart';
 import 'package:form_mobile/features/settings/setting_row.dart';
 import 'package:form_mobile/features/settings/settings_page.dart';
+import 'package:form_mobile/features/settings/store_section.dart';
 import 'package:form_mobile/features/settings/try_on_photos_section.dart';
 import 'package:form_mobile/generated/locale_keys.g.dart';
+import 'package:form_mobile/repository/store_repository.dart';
 import 'package:go_router/go_router.dart';
 
 /// The pages behind the rows on [SettingsPage], nested under `/settings`.
 final settingsSubpageRoutes = <RouteBase>[
   GoRoute(
     path: 'credits',
-    builder: (_, _) => const SettingsSubpage(
+    builder: (context, _) => SettingsSubpage(
       title: LocaleKeys.credits_pageTitle,
-      children: [CreditWallet(), CostSection()],
+      children: [
+        const CreditWallet(),
+        if (context.read<StoreRepository>().available) const StoreSection(),
+        const CostSection(),
+      ],
     ),
   ),
   GoRoute(

@@ -45,18 +45,39 @@ export async function creditBalance(database: Queryable, accountId: string): Pro
   return Number(result.rows[0]!.balance);
 }
 
+// `tester` accounts may choose the image quality, see canChooseQuality.
 export async function creditSummary(
   database: Queryable,
   accountId: string,
-): Promise<{ metered: boolean; balance: number }> {
-  const account = await database.query<{ metered: boolean }>(
-    'SELECT metered FROM accounts WHERE id = $1',
+): Promise<{ metered: boolean; balance: number; tester: boolean }> {
+  const account = await database.query<{ metered: boolean; tester: boolean }>(
+    'SELECT metered, tester FROM accounts WHERE id = $1',
     [accountId],
   );
   return {
     metered: account.rows[0]?.metered ?? false,
     balance: await creditBalance(database, accountId),
+    tester: account.rows[0]?.tester ?? false,
   };
+}
+
+// Credit prices assume low quality and the small look size, so only testers
+// may ask for more. Everyone else is held there, also on older app builds
+// that still send a stored higher preference.
+export async function canChooseQuality(database: Queryable, accountId: string): Promise<boolean> {
+  const account = await database.query<{ tester: boolean }>(
+    'SELECT tester FROM accounts WHERE id = $1',
+    [accountId],
+  );
+  return account.rows[0]?.tester ?? false;
+}
+
+export async function setTester(
+  database: Queryable,
+  accountId: string,
+  tester: boolean,
+): Promise<void> {
+  await database.query('UPDATE accounts SET tester = $2 WHERE id = $1', [accountId, tester]);
 }
 
 export async function grantCredits(

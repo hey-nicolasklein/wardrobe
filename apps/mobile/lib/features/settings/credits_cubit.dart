@@ -19,6 +19,20 @@ class CreditsCubit extends Cubit<Credits?> {
     }
   }
 
+  /// Store credits arrive by webhook a few seconds after the purchase, so
+  /// this polls until the balance exceeds [balance] or [attempts] run out.
+  Future<void> refreshUntilAbove(
+    int balance, {
+    int attempts = 15,
+    Duration interval = const Duration(seconds: 2),
+  }) async {
+    for (var i = 0; i < attempts && !isClosed; i++) {
+      await refresh();
+      if ((state?.balance ?? balance) > balance) return;
+      await Future<void>.delayed(interval);
+    }
+  }
+
   void clear() {
     _requestId++;
     if (!isClosed) emit(null);

@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+
 import {
   contractVersion,
   devSignInRequestSchema,
@@ -12,6 +14,8 @@ import {
 import {
   ActiveJobLimitError,
   authenticateSession,
+  bookStoreEvent,
+  canChooseQuality,
   createSession,
   creditSummary,
   deleteAccount,
@@ -31,6 +35,7 @@ import {
   type SessionRecord,
 } from '@form/service';
 import { Hono, type Context } from 'hono';
+import { z } from 'zod';
 
 import { RateLimiter } from './rate-limit.js';
 
@@ -49,7 +54,31 @@ export type AppDependencies = {
   // Enables POST /v1/auth/dev, which signs in any email without a password.
   // Local development only.
   devSignIn?: boolean;
+  // Enables POST /v1/billing/revenuecat. RevenueCat sends this value as the
+  // Authorization header of every webhook call.
+  revenueCat?: { webhookAuth: string; grantSandbox: boolean };
 };
+
+const revenueCatWebhookSchema = z.object({
+  event: z
+    .object({
+      id: z.string().min(1).max(200),
+      type: z.string().min(1).max(64),
+      product_id: z.string().max(200).nullish(),
+      app_user_id: z.string().max(200).nullish(),
+      original_app_user_id: z.string().max(200).nullish(),
+      aliases: z.array(z.string().max(200)).max(50).nullish(),
+      environment: z.string().max(32).nullish(),
+    })
+    .loose(),
+});
+
+function sameSecret(given: string | undefined, expected: string): boolean {
+  if (!given) return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
 
 const maxUploadBytes = 20 * 1024 * 1024; // 20 MB per uploaded file
 const maxAggregateUploadBytes = 50 * 1024 * 1024; // 50 MB total multipart body
@@ -331,6 +360,38 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
   });
 
   // -------------------------------------------------------------------------
+  // Store purchases
+  // -------------------------------------------------------------------------
+
+  // RevenueCat webhook. Answers 200 for every event it understands, booked or
+  // not, so RevenueCat only retries on real failures.
+  app.post('/v1/billing/revenuecat', async (context) => {
+    const revenueCat = resolved.revenueCat;
+    if (!revenueCat?.webhookAuth)
+      return context.json(errorPayload('not-found', 'not-found', 'Not found.'), 404);
+    if (!sameSecret(context.req.header('Authorization'), revenueCat.webhookAuth))
+      return context.json(
+        errorPayload('authentication', 'authentication-required', 'Invalid webhook credentials.'),
+        401,
+      );
+    const parsed = revenueCatWebhookSchema.safeParse(await context.req.json().catch(() => null));
+    if (!parsed.success)
+      return context.json(
+        errorPayload('validation', 'invalid-webhook', 'Invalid RevenueCat event.'),
+        400,
+      );
+    const outcome = await bookStoreEvent(database, parsed.data.event, {
+      grantSandbox: revenueCat.grantSandbox,
+    });
+    console.log(
+      `RevenueCat ${parsed.data.event.type} ${parsed.data.event.id}: ${
+        outcome.booked ? `booked ${outcome.credits} credits` : outcome.reason
+      }`,
+    );
+    return context.json(outcome);
+  });
+
+  // -------------------------------------------------------------------------
   // Stateless AI Pipeline
   // -------------------------------------------------------------------------
 
@@ -413,7 +474,9 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
       const jobId = await pipeline.submitShelfImage(authenticated.session.id, {
         photoBytes: photo,
         previousShelfImageBytes: previousShelfImage ?? undefined,
-        payload: parsed.data,
+        payload: (await canChooseQuality(database, authenticated.session.id))
+          ? parsed.data
+          : { ...parsed.data, quality: 'low' },
       });
       return context.json({ jobId }, 202);
     } catch (error) {
@@ -568,7 +631,9 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
 
     try {
       const jobId = await pipeline.submitGenerateLook(authenticated.session.id, {
-        payload: parsed.data,
+        payload: (await canChooseQuality(database, authenticated.session.id))
+          ? parsed.data
+          : { ...parsed.data, quality: 'low', size: '768x960' },
         characterSheetBytes: characterSheetBytes ?? undefined,
         basePhotoBytes: basePhotoBytes ?? undefined,
         referenceImageBytes: referenceImageBytes ?? undefined,
