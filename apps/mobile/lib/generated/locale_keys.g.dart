@@ -782,6 +782,8 @@ abstract class LocaleKeys {
   static const weatherCity = 'weatherCity';
   static const weatherOff = 'weatherOff';
   static const weatherUnavailable = 'weatherUnavailable';
+  static const weatherCredit = 'weatherCredit';
+  static const weatherCreditFull = 'weatherCreditFull';
   static const weatherPrivacy = 'weatherPrivacy';
   static const weatherFree = 'weatherFree';
   static const weatherIgnored = 'weatherIgnored';

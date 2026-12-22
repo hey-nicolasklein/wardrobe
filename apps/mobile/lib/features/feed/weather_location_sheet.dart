@@ -33,7 +33,7 @@ class WeatherLocationSheet extends StatelessWidget {
             style: TextButton.styleFrom(padding: EdgeInsets.zero),
             onPressed: () => unawaited(launchUrl(weatherSource)),
             child: Text(
-              'Deutscher Wetterdienst via Bright Sky · CC BY 4.0 ↗',
+              context.tr(LocaleKeys.weatherCreditFull),
               style: FormTokens.small.copyWith(color: FormTokens.green),
             ),
           ),

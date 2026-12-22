@@ -791,6 +791,8 @@
   "weatherCity": "Weather where you are",
   "weatherOff": "No weather",
   "weatherUnavailable": "Forecast unavailable. FORM will use the season.",
+  "weatherCredit": "Weather data: DWD (CC BY 4.0), modified",
+  "weatherCreditFull": "Weather data: Deutscher Wetterdienst (DWD) via Bright Sky, CC BY 4.0, summarised into daily forecasts ↗",
   "weatherPrivacy": "Bright Sky receives coordinates rounded to about a kilometre for the forecast. FORM only remembers that you turned weather on, not where you are.",
   "weatherFree": "Anything goes",
   "weatherIgnored": "This look skips weather and seasonal preferences.",

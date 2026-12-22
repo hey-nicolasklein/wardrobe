@@ -139,15 +139,6 @@ class _LookForecastState extends State<LookForecast> {
                   ),
                 ),
               ),
-              if (city != null)
-                TextButton(
-                  style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                  onPressed: () => unawaited(launchUrl(weatherSource)),
-                  child: Text(
-                    'DWD · Bright Sky',
-                    style: FormTokens.small.copyWith(color: FormTokens.noteInk),
-                  ),
-                ),
             ],
           ),
           if (city != null)
@@ -219,6 +210,18 @@ class _LookForecastState extends State<LookForecast> {
                     ),
                   ),
                 ],
+              ),
+            ),
+          if (city != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => unawaited(launchUrl(weatherSource)),
+                child: Text(
+                  context.tr(LocaleKeys.weatherCredit),
+                  style: FormTokens.small.copyWith(color: FormTokens.noteInk),
+                ),
               ),
             ),
         ],
