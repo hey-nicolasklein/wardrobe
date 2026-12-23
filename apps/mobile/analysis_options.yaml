@@ -10,6 +10,7 @@ analyzer:
     - windows/**
     - macos/**
     - linux/**
+    - third_party/**
 linter:
   rules:
     public_member_api_docs: false

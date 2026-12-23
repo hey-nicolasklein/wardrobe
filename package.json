@@ -21,6 +21,7 @@
     "verify": "npm run verify --workspaces --if-present",
     "seed:simulator": "python3 scripts/seed-simulator.py",
     "verify:mobile": "bash apps/mobile/tool/verify.sh",
-    "release:testflight": "bash apps/mobile/tool/release-testflight.sh"
+    "release:testflight": "bash apps/mobile/tool/release-testflight.sh",
+    "build:play": "bash apps/mobile/tool/build-play.sh"
   }
 }

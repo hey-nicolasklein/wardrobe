@@ -35,6 +35,10 @@ skill in `.agents/skills/release-testflight/SKILL.md`. The local pipeline is
 then confirm processing and availability in FORM Internal. Mobile release and
 backend deployment are separate requests.
 
+For an explicitly requested Android test release, follow
+`docs/play-internal-testing.md`. The local build is
+`npm run build:play -- --build-number N`; the upload goes through Play Console.
+
 ## Local data
 
 Two separate databases on the same local Postgres (`:55432`):

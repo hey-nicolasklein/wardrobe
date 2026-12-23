@@ -24,7 +24,8 @@ class AuthRepository {
   final FormApi? _api;
   final SessionStore _sessions;
 
-  /// iOS OAuth client ID. Android reads its client from google-services.
+  /// iOS OAuth client ID. Android needs none in the app: Google matches an
+  /// Android OAuth client by package name and signing-key SHA-1.
   final String? googleClientId;
 
   /// Web OAuth client ID. Google issues Android ID tokens for this audience.
