@@ -149,7 +149,7 @@ export const pipelineCandidateItemSchema = z
     id: z.string().min(1).max(128),
     metadata: itemMetadataSchema,
     warmth: z.enum(['light', 'mid', 'warm']).optional(),
-    kind: z.string().min(1).max(40).optional(),
+    kind: z.string().min(1).max(60).optional(),
     formality: z.enum(['casual', 'smart-casual', 'business', 'formal']).optional(),
     createdAt: z.iso.datetime({ offset: true }).optional(),
   })
@@ -186,7 +186,7 @@ export const pipelineLikedOutfitSchema = z
           traits: z
             .object({
               warmth: z.enum(['light', 'mid', 'warm']),
-              kind: z.string().min(1).max(40),
+              kind: z.string().min(1).max(60),
               formality: z.enum(['casual', 'smart-casual', 'business', 'formal']),
             })
             .strict()
@@ -226,9 +226,12 @@ export const pipelineGarmentInputSchema = z
     name: z.string().min(1).max(80),
     category: supportedCategorySchema,
     colors: z.array(z.string().min(1).max(32)).min(1).max(6),
-    kind: z.string().min(1).max(40).nullable().optional(),
+    kind: z.string().min(1).max(60).nullable().optional(),
     warmth: z.enum(['light', 'mid', 'warm']).optional(),
     formality: z.enum(['casual', 'smart-casual', 'business', 'formal']).optional(),
+    // Where the garment sits in its `garment_orig_<index>` photo. The server
+    // crops the photo to it so the reference shows the garment, not the scene.
+    boundingBox: normalizedBoundingBoxSchema.nullable().optional(),
   })
   .strict();
 

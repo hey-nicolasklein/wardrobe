@@ -48,7 +48,7 @@ export const itemMetadataSchema = z
 export const itemTraitsSchema = z
   .object({
     warmth: z.enum(['light', 'mid', 'warm']),
-    kind: z.string().min(1).max(40),
+    kind: z.string().min(1).max(60),
     brand: z.string().min(1).max(40).nullable(),
     formality: z.enum(['casual', 'smart-casual', 'business', 'formal']),
   })

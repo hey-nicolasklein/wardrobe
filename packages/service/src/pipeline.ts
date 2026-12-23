@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type {
   ApiError,
   LookConcept,
+  NormalizedBoundingBox,
   PipelineClassifyTraitsPayload,
   PipelineClassifyTraitsResult,
   PipelineDetectResult,
@@ -80,6 +81,21 @@ type JobEntry = {
   fetchedAtMs?: number;
   controller?: AbortController;
 };
+
+// The garment's own photo, cropped to the garment the same way as for its
+// shelf image. A whole photo of a person shrinks the garment to a few pixels in
+// the reference board, and the model then loses its length and volume.
+async function garmentOriginal(
+  original: Uint8Array,
+  box: NormalizedBoundingBox | null | undefined,
+): Promise<Uint8Array> {
+  if (!box) return original;
+  try {
+    return await cropGenerationReference(await normalizeSourceForProvider(original), box);
+  } catch {
+    return original;
+  }
+}
 
 function mapPipelineError(error: unknown): ApiError {
   if (error instanceof CatalogProviderError) {
@@ -520,8 +536,11 @@ export class PipelineManager {
 
         // Build garment reference collages + board (identical to prior worker pipeline).
         const garmentCollages = await Promise.all(
-          input.garmentImages.map(({ shelf, original }) =>
-            createGarmentReferenceCollage(shelf, original),
+          input.garmentImages.map(async ({ shelf, original }, index) =>
+            createGarmentReferenceCollage(
+              shelf,
+              await garmentOriginal(original, payload.garments[index]?.boundingBox),
+            ),
           ),
         );
         const board = await createGarmentReferenceBoard(garmentCollages);

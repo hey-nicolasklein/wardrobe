@@ -211,7 +211,9 @@ class WardrobeRepository {
     return item;
   }
 
-  Future<DetectionBox?> _loadBoundingBox(String itemId) async {
+  /// Where the item sits in its source photo, when it was detected on this
+  /// device. Look generation crops the source photo to it.
+  Future<DetectionBox?> storedBoundingBox(String itemId) async {
     final raw = await database.preference(_boxKey(itemId));
     if (raw == null || raw.isEmpty) return null;
     try {
@@ -291,7 +293,7 @@ class WardrobeRepository {
     );
 
     try {
-      final box = boundingBox ?? await _loadBoundingBox(id);
+      final box = boundingBox ?? await storedBoundingBox(id);
       final formMap = <String, dynamic>{
         'photo': MultipartFile.fromBytes(sourceBytes, filename: 'source.jpg'),
         'payload': jsonEncode({
