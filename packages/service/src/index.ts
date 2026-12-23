@@ -14,4 +14,5 @@ export * from './look-prompts.js';
 export * from './look-proposals.js';
 export * from './look-shots.js';
 export * from './outfit-ranker.js';
+export * from './passkeys.js';
 export * from './pipeline.js';

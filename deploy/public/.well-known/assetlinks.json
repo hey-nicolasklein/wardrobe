@@ -1,0 +1,22 @@
+[
+  {
+    "relation": ["delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "de.nicolasklein.form",
+      "sha256_cert_fingerprints": [
+        "FC:A1:03:17:B9:B5:50:CA:76:F4:4E:BB:01:E4:27:7C:F2:27:53:B4:95:21:6D:8F:46:EB:9F:7E:1E:D6:AE:07"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.get_login_creds"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "de.nicolasklein.form.dev",
+      "sha256_cert_fingerprints": [
+        "AB:C8:76:83:3F:90:EB:81:2A:A5:E9:CE:20:A8:9A:23:0E:B8:AE:12:FF:40:53:28:23:16:1E:BD:A4:33:52:22"
+      ]
+    }
+  }
+]

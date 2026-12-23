@@ -10,6 +10,7 @@ class AppConfig {
     this.googleClientId = '',
     this.googleServerClientId = '',
     this.appleSignIn = false,
+    this.passkeySignIn = false,
     this.devMode = false,
     this.devEmail = '',
     this.devPassword = '',
@@ -22,6 +23,7 @@ class AppConfig {
     googleClientId: String.fromEnvironment('GOOGLE_IOS_CLIENT_ID'),
     googleServerClientId: String.fromEnvironment('GOOGLE_SERVER_CLIENT_ID'),
     appleSignIn: bool.fromEnvironment('APPLE_SIGN_IN'),
+    passkeySignIn: bool.fromEnvironment('PASSKEY_SIGN_IN'),
     devMode: bool.fromEnvironment('DEV_MODE'),
     devEmail: String.fromEnvironment('DEV_EMAIL'),
     devPassword: String.fromEnvironment('DEV_PASSWORD'),
@@ -38,6 +40,10 @@ class AppConfig {
   /// Needs the Sign in with Apple capability, which requires a paid Apple
   /// developer account. Off hides Apple sign-in.
   final bool appleSignIn;
+
+  /// Needs a server with `PASSKEY_RP_ID` set and that domain serving the
+  /// `.well-known` association files for this app. Off hides passkeys.
+  final bool passkeySignIn;
 
   /// Adds a one-tap sign-in with [devEmail] and [devPassword] to the sign-in
   /// page, and the password-free developer sign-in to release builds. The

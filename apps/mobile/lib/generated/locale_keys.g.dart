@@ -543,6 +543,10 @@ abstract class LocaleKeys {
   static const auth_body = 'auth.body';
   static const auth_apple = 'auth.apple';
   static const auth_google = 'auth.google';
+  static const auth_passkey = 'auth.passkey';
+  static const auth_passkeyCreate = 'auth.passkeyCreate';
+  static const auth_passkeyNote = 'auth.passkeyNote';
+  static const auth_passkeyUnavailable = 'auth.passkeyUnavailable';
   static const auth_failed = 'auth.failed';
   static const auth_devAction = 'auth.devAction';
   static const auth_devAccountAction = 'auth.devAccountAction';

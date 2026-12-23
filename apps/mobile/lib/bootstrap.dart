@@ -81,6 +81,7 @@ Future<void> bootstrap(
     googleClientId: config.googleClientId,
     googleServerClientId: config.googleServerClientId,
     appleEnabled: config.appleSignIn,
+    passkeysEnabled: config.passkeySignIn,
   );
   final server = api == null ? null : ServerRepository(api);
   final store = StoreRepository(apiKey: config.revenueCatApiKey, api: api);

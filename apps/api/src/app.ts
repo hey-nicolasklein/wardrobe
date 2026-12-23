@@ -4,6 +4,8 @@ import {
   contractVersion,
   devSignInRequestSchema,
   identitySignInRequestSchema,
+  passkeyRegistrationRequestSchema,
+  passkeySignInRequestSchema,
   pipelineClassifyTraitsPayloadSchema,
   pipelineGenerateLookPayloadSchema,
   pipelineProposeLooksRequestSchema,
@@ -19,11 +21,15 @@ import {
   createSession,
   creditSummary,
   deleteAccount,
+  finishPasskeyRegistration,
+  finishPasskeySignIn,
   generationCosts,
   InsufficientCreditsError,
   PipelineManager,
   revokeSession,
   signInWithIdentity,
+  startPasskeyRegistration,
+  startPasskeySignIn,
   verifyCredentials,
   type AuthenticatedAccount,
   type CatalogProvider,
@@ -31,7 +37,9 @@ import {
   type DependencyHealth,
   type IdentityTokenVerifier,
   type OutfitRanker,
+  type PasskeyConfig,
   type PipelineConfig,
+  type RegistrationResponseJSON,
   type SessionRecord,
 } from '@form/service';
 import { Hono, type Context } from 'hono';
@@ -51,6 +59,8 @@ export type AppDependencies = {
   pipelineConfig?: PipelineConfig;
   outfitRanker?: OutfitRanker;
   identityVerifier?: IdentityTokenVerifier;
+  // Enables /v1/auth/passkey/*. Passkey accounts have no email.
+  passkeys?: PasskeyConfig;
   // Enables POST /v1/auth/dev, which signs in any email without a password.
   // Local development only.
   devSignIn?: boolean;
@@ -268,6 +278,70 @@ export function createApp(dependencies: AppDependencies | ReadinessCheck): Hono 
           errorPayload('authentication', 'invalid-identity-token', 'Sign-in was not accepted.'),
           401,
         );
+      const created = await createSession(database, account, secret, lifetimeSeconds);
+      return issueSession(context, account, created);
+    });
+  }
+
+  const passkeys = resolved.passkeys;
+  if (passkeys) {
+    // Every new account gets signup credits, and a scripted authenticator can
+    // register as often as it likes, so account creation has its own budget
+    // on top of the sign-in limit.
+    const registrationLimiter = new RateLimiter(5, 60 * 60_000);
+
+    const parseBody = async <Schema extends z.ZodType>(context: Context, schema: Schema) => {
+      const parsed = schema.safeParse(await context.req.json().catch(() => null));
+      return parsed.success ? (parsed.data as z.infer<Schema>) : null;
+    };
+    const invalidPasskeyRequest = (context: Context) =>
+      context.json(
+        errorPayload('validation', 'invalid-sign-in-request', 'Passkey response missing.'),
+        400,
+      );
+    const rejectedPasskey = (context: Context) =>
+      context.json(
+        errorPayload('authentication', 'invalid-passkey', 'The passkey was not accepted.'),
+        401,
+      );
+
+    app.post('/v1/auth/passkey/register/options', async (context) =>
+      context.json(await startPasskeyRegistration(database, passkeys)),
+    );
+
+    app.post('/v1/auth/passkey/register', async (context) => {
+      const request = await parseBody(context, passkeyRegistrationRequestSchema);
+      if (!request) return invalidPasskeyRequest(context);
+      const client = context.req.header('X-Real-IP')?.trim() || 'direct';
+      if (!registrationLimiter.take(client))
+        return context.json(
+          errorPayload(
+            'capacity',
+            'rate-limited',
+            'Too many new accounts from this network. Try again later.',
+            true,
+          ),
+          429,
+        );
+      const account = await finishPasskeyRegistration(database, passkeys, {
+        challengeId: request.challengeId,
+        // Transports are free strings on the wire; the library only stores them.
+        response: request.response as RegistrationResponseJSON,
+      });
+      if (!account) return rejectedPasskey(context);
+      const created = await createSession(database, account, secret, lifetimeSeconds);
+      return issueSession(context, account, created);
+    });
+
+    app.post('/v1/auth/passkey/sign-in/options', async (context) =>
+      context.json(await startPasskeySignIn(database, passkeys)),
+    );
+
+    app.post('/v1/auth/passkey/sign-in', async (context) => {
+      const request = await parseBody(context, passkeySignInRequestSchema);
+      if (!request) return invalidPasskeyRequest(context);
+      const account = await finishPasskeySignIn(database, passkeys, request);
+      if (!account) return rejectedPasskey(context);
       const created = await createSession(database, account, secret, lifetimeSeconds);
       return issueSession(context, account, created);
     });

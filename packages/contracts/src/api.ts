@@ -78,6 +78,47 @@ export const devSignInRequestSchema = z
   })
   .strict();
 
+const base64UrlSchema = z.string().min(1).max(16_384).regex(/^[A-Za-z0-9_-]+={0,2}$/);
+
+function passkeyCredentialSchema<Shape extends z.ZodRawShape>(response: Shape) {
+  return z
+    .object({
+      id: base64UrlSchema,
+      rawId: base64UrlSchema,
+      type: z.literal('public-key'),
+      response: z.object({ clientDataJSON: base64UrlSchema, ...response }).loose(),
+      clientExtensionResults: z.record(z.string(), z.unknown()).default({}),
+      authenticatorAttachment: z.enum(['platform', 'cross-platform']).optional(),
+    })
+    .strict();
+}
+
+// Answers a ceremony started by POST /v1/auth/passkey/register/options. The
+// service verifies the WebAuthn fields; this only checks their shape.
+export const passkeyRegistrationRequestSchema = z
+  .object({
+    challengeId: z.uuid(),
+    response: passkeyCredentialSchema({
+      attestationObject: base64UrlSchema,
+      transports: z.array(z.string().max(32)).max(8).optional(),
+    }),
+    transport: transportSchema,
+  })
+  .strict();
+
+// Answers a ceremony started by POST /v1/auth/passkey/sign-in/options.
+export const passkeySignInRequestSchema = z
+  .object({
+    challengeId: z.uuid(),
+    response: passkeyCredentialSchema({
+      authenticatorData: base64UrlSchema,
+      signature: base64UrlSchema,
+      userHandle: base64UrlSchema.optional(),
+    }),
+    transport: transportSchema,
+  })
+  .strict();
+
 export const creditsResponseSchema = z
   .object({ metered: z.boolean(), balance: z.number().int() })
   .strict();
@@ -85,7 +126,8 @@ export const creditsResponseSchema = z
 export const sessionSchema = z
   .object({
     accountId: opaqueIdSchema,
-    email: z.email(),
+    // Null for passkey accounts.
+    email: z.email().nullable(),
     expiresAt: z.iso.datetime({ offset: true }),
     nativeToken: z.string().min(32).nullable(),
   })
@@ -348,6 +390,8 @@ export type SignInRequest = z.infer<typeof signInRequestSchema>;
 export type SignInResponse = z.infer<typeof signInResponseSchema>;
 export type IdentitySignInRequest = z.infer<typeof identitySignInRequestSchema>;
 export type DevSignInRequest = z.infer<typeof devSignInRequestSchema>;
+export type PasskeyRegistrationRequest = z.infer<typeof passkeyRegistrationRequestSchema>;
+export type PasskeySignInRequest = z.infer<typeof passkeySignInRequestSchema>;
 export type CreditsResponse = z.infer<typeof creditsResponseSchema>;
 export type PipelineJobKind = z.infer<typeof pipelineJobKindSchema>;
 export type PipelineShelfImagePayload = z.infer<typeof pipelineShelfImagePayloadSchema>;

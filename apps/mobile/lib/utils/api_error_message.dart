@@ -21,6 +21,7 @@ String? _messageKey(String? code) => switch (code) {
   'idempotency-key-reused' => LocaleKeys.apiErrors_idempotencyKeyReused,
   'insufficient-credits' => LocaleKeys.apiErrors_insufficientCredits,
   'invalid-identity-token' => LocaleKeys.apiErrors_invalidIdentityToken,
+  'invalid-passkey' => LocaleKeys.apiErrors_invalidIdentityToken,
   'invalid-activation' => LocaleKeys.apiErrors_invalidActivation,
   'invalid-character-sheet' => LocaleKeys.apiErrors_invalidCharacterSheet,
   'invalid-detection-request' => LocaleKeys.apiErrors_invalidDetectionRequest,

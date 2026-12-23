@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@form/contracts": "*",
+    "@simplewebauthn/server": "14.1.0",
     "jose": "^6.2.12",
     "pg": "^8.22.0",
     "sharp": "^0.35.3",

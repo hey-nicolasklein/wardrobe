@@ -14,8 +14,9 @@ import 'package:form_mobile/utils/api_error_message.dart';
 import 'package:form_mobile/widgets/form_components.dart';
 
 /// Shown by the connection gate when the server wants a session. The first
-/// screen offers Apple and Google. `DEV_MODE` adds a one-tap sign-in with the
-/// configured dev account, and debug builds or `DEV_MODE` builds add a
+/// screen offers Apple, Google, and passkeys. `DEV_MODE` adds a one-tap
+/// sign-in with the configured dev account, and debug builds or `DEV_MODE`
+/// builds add a
 /// password-free developer sign-in so simulators and test phones skip Apple
 /// and Google. Only a server with `DEV_SIGN_IN` accepts it. Email with
 /// password lives on its own page behind a link.
@@ -62,6 +63,10 @@ mixin _SignInRunner<T extends StatefulWidget> on State<T> {
       await connection.check();
     } on SignInCancelled {
       // Closing the sheet is a choice, not a failure.
+    } on PasskeysUnavailable {
+      if (mounted) {
+        setState(() => error = context.tr(LocaleKeys.auth_passkeyUnavailable));
+      }
     } on FormApiException catch (e) {
       if (mounted) setState(() => error = localizedApiError(context, e));
     } on Exception {
@@ -135,6 +140,30 @@ class _ProviderSignInState extends State<_ProviderSignIn>
                       ? null
                       : () => unawaited(run((a) => a.signInWithGoogle())),
                   child: Text(context.tr(LocaleKeys.auth_google)),
+                ),
+              ],
+              if (auth.passkeysEnabled) ...[
+                const SizedBox(height: 12),
+                OutlinedButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () => unawaited(run((a) => a.signInWithPasskey())),
+                  icon: const Icon(Icons.key_outlined),
+                  label: Text(context.tr(LocaleKeys.auth_passkey)),
+                ),
+                const SizedBox(height: 4),
+                TextButton(
+                  onPressed: busy
+                      ? null
+                      : () => unawaited(
+                          run((a) => a.createAccountWithPasskey()),
+                        ),
+                  child: Text(context.tr(LocaleKeys.auth_passkeyCreate)),
+                ),
+                Text(
+                  context.tr(LocaleKeys.auth_passkeyNote),
+                  style: FormTokens.small.copyWith(color: FormTokens.muted),
+                  textAlign: TextAlign.center,
                 ),
               ],
               if (config.devSignIn) ...[

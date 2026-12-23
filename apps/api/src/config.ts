@@ -50,6 +50,13 @@ export const apiConfigSchema = z.object({
   // Comma-separated client IDs accepted as ID token audiences.
   APPLE_CLIENT_IDS: z.string().default(''),
   GOOGLE_CLIENT_IDS: z.string().default(''),
+  // The domain passkeys are bound to. Empty turns passkey sign-in off.
+  PASSKEY_RP_ID: z.string().default(''),
+  PASSKEY_RP_NAME: z.string().min(1).default('FORM'),
+  // Comma-separated origins passkey ceremonies may come from. Empty means
+  // https://<PASSKEY_RP_ID> only, which covers iOS. Android adds one
+  // android:apk-key-hash:<base64url SHA-256> entry per signing key.
+  PASSKEY_ORIGINS: z.string().default(''),
   // Password-free sign-in for any email. Never enable outside local development.
   DEV_SIGN_IN: z.stringbool().default(false),
   // The Authorization header value set on the RevenueCat webhook. Empty turns

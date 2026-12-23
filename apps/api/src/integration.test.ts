@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import test from 'node:test';
 
 import {
@@ -12,6 +13,7 @@ import {
   setTester,
   type CatalogProvider,
 } from '@form/service';
+import { isoCBOR } from '@simplewebauthn/server/helpers';
 import sharp from 'sharp';
 
 import { createApp } from './app.js';
@@ -315,6 +317,159 @@ test('only testers get the image quality they ask for', { skip: !runIntegration 
     await setTester(database, session.accountId, true);
     assert.equal(await credits(), true);
     assert.equal(await generatedQuality(), 'high');
+  } finally {
+    await database.end();
+  }
+});
+
+// A passkey in memory: answers WebAuthn ceremonies the way a phone's password
+// manager does, with an ES256 key and no attestation.
+function softwarePasskey(rpId: string) {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const jwk = publicKey.export({ format: 'jwk' });
+  const credentialId = randomBytes(16);
+  const rpIdHash = createHash('sha256').update(rpId).digest();
+  const b64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64url');
+  const clientData = (type: string, challenge: string, origin: string) =>
+    Buffer.from(JSON.stringify({ type, challenge, origin }));
+  let counter = 0;
+  const header = (flags: number) => {
+    const count = Buffer.alloc(4);
+    count.writeUInt32BE(counter);
+    return Buffer.concat([rpIdHash, Buffer.from([flags]), count]);
+  };
+  // User present, user verified.
+  const presentAndVerified = 0x01 | 0x04;
+
+  return {
+    id: b64(credentialId),
+    register(challenge: string, origin: string) {
+      const coseKey = isoCBOR.encode(
+        new Map<number, number | Uint8Array>([
+          [1, 2], // EC2
+          [3, -7], // ES256
+          [-1, 1], // P-256
+          [-2, Buffer.from(jwk.x!, 'base64url')],
+          [-3, Buffer.from(jwk.y!, 'base64url')],
+        ]),
+      );
+      const idLength = Buffer.alloc(2);
+      idLength.writeUInt16BE(credentialId.length);
+      const authData = Buffer.concat([
+        header(presentAndVerified | 0x40), // attested credential data follows
+        Buffer.alloc(16), // AAGUID
+        idLength,
+        credentialId,
+        coseKey,
+      ]);
+      const attestationObject = isoCBOR.encode(
+        new Map<string, unknown>([
+          ['fmt', 'none'],
+          ['attStmt', new Map()],
+          ['authData', authData],
+        ]) as Parameters<typeof isoCBOR.encode>[0],
+      );
+      return {
+        id: b64(credentialId),
+        rawId: b64(credentialId),
+        type: 'public-key',
+        response: {
+          clientDataJSON: b64(clientData('webauthn.create', challenge, origin)),
+          attestationObject: b64(attestationObject),
+          transports: ['internal', 'hybrid'],
+        },
+        clientExtensionResults: {},
+      };
+    },
+    assert(challenge: string, origin: string) {
+      counter += 1;
+      const authData = header(presentAndVerified);
+      const clientDataJSON = clientData('webauthn.get', challenge, origin);
+      const signature = sign(
+        'sha256',
+        Buffer.concat([authData, createHash('sha256').update(clientDataJSON).digest()]),
+        privateKey,
+      );
+      return {
+        id: b64(credentialId),
+        rawId: b64(credentialId),
+        type: 'public-key',
+        response: {
+          clientDataJSON: b64(clientDataJSON),
+          authenticatorData: b64(authData),
+          signature: b64(signature),
+        },
+        clientExtensionResults: {},
+      };
+    },
+  };
+}
+
+test('passkey accounts: sign up, sign in, single-use challenges, delete', { skip: !runIntegration }, async () => {
+  assertFixtureTarget();
+  const database = createDatabase(readDatabaseConfig());
+  try {
+    await migrateDatabase(database);
+    await resetFixtures(database);
+    const rpId = 'form.test';
+    const origin = `https://${rpId}`;
+    const app = createApp({
+      checkReadiness: () => checkDependencies(database),
+      database,
+      sessionSecret: 'api-integration-test-secret-at-least-32-chars',
+      passkeys: { rpId, rpName: 'FORM', origins: [origin] },
+    });
+    const post = (path: string, body?: unknown, token?: string) =>
+      app.request(path, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    type Ceremony = { challengeId: string; options: { challenge: string; rp?: { id: string } } };
+    type SignedIn = { session: { accountId: string; email: string | null; nativeToken: string } };
+    const passkey = softwarePasskey(rpId);
+
+    const registration = (await (await post('/v1/auth/passkey/register/options')).json()) as Ceremony;
+    assert.equal(registration.options.rp?.id, rpId);
+    const registerBody = {
+      challengeId: registration.challengeId,
+      response: passkey.register(registration.options.challenge, origin),
+    };
+    const registered = await post('/v1/auth/passkey/register', registerBody);
+    assert.equal(registered.status, 200);
+    const { session } = (await registered.json()) as SignedIn;
+    assert.equal(session.email, null);
+
+    const credits = await app.request('/v1/credits', {
+      headers: { Authorization: `Bearer ${session.nativeToken}` },
+    });
+    assert.deepEqual(await credits.json(), { metered: true, balance: 40, tester: false });
+
+    // A challenge answers one ceremony only.
+    assert.equal((await post('/v1/auth/passkey/register', registerBody)).status, 401);
+
+    const signIn = async (answerOrigin = origin) => {
+      const ceremony = (await (await post('/v1/auth/passkey/sign-in/options')).json()) as Ceremony;
+      return post('/v1/auth/passkey/sign-in', {
+        challengeId: ceremony.challengeId,
+        response: passkey.assert(ceremony.options.challenge, answerOrigin),
+      });
+    };
+    const signedIn = await signIn();
+    assert.equal(signedIn.status, 200);
+    assert.equal(((await signedIn.json()) as SignedIn).session.accountId, session.accountId);
+
+    assert.equal((await signIn('https://evil.test')).status, 401);
+
+    const deleted = await app.request('/v1/account', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${session.nativeToken}` },
+    });
+    assert.equal(deleted.status, 204);
+    assert.equal((await signIn()).status, 401);
   } finally {
     await database.end();
   }

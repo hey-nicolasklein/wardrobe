@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 import { grantCredits, signupCredits } from './credits.js';
-import type { Database } from './database.js';
+import type { Database, DatabaseClient } from './database.js';
 import { withTransaction } from './database.js';
 
 const scrypt = promisify(scryptCallback);
@@ -19,7 +19,8 @@ const sessionTokenBytes = 32;
 
 export type AuthenticatedAccount = {
   id: string;
-  email: string;
+  // Null for passkey accounts, which are created without an email.
+  email: string | null;
 };
 
 export type SessionRecord = AuthenticatedAccount & {
@@ -211,12 +212,7 @@ export async function signInWithIdentity(
       if (disabled) return null;
       account = found;
     } else {
-      const created = await client.query<AuthenticatedAccount>(
-        `INSERT INTO accounts (id, email, metered) VALUES ($1, $2, true) RETURNING id, email`,
-        [randomUUID(), identity.email],
-      );
-      account = created.rows[0]!;
-      await grantCredits(client, { accountId: account.id, amount: signupCredits, reason: 'signup' });
+      account = await createMeteredAccount(client, randomUUID(), identity.email);
     }
     await client.query(
       `INSERT INTO account_identities (id, account_id, provider, subject, email)
@@ -225,6 +221,22 @@ export async function signInWithIdentity(
     );
     return account;
   });
+}
+
+// Creates a self-service account: metered, with the signup credits booked.
+// Call inside a transaction so a failed later step leaves no account behind.
+export async function createMeteredAccount(
+  client: DatabaseClient,
+  id: string,
+  email: string | null,
+): Promise<AuthenticatedAccount> {
+  const created = await client.query<AuthenticatedAccount>(
+    `INSERT INTO accounts (id, email, metered) VALUES ($1, $2, true) RETURNING id, email`,
+    [id, email],
+  );
+  const account = created.rows[0]!;
+  await grantCredits(client, { accountId: account.id, amount: signupCredits, reason: 'signup' });
+  return account;
 }
 
 // Permanently removes an account and all cascading auth/credit/cost rows.

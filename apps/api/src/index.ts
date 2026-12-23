@@ -17,6 +17,7 @@ import { tracedOutfitRanker } from './tracing.js';
 
 const config = readApiConfig();
 
+// Splits a comma-separated config value.
 function clientIds(value: string): string[] {
   return value
     .split(',')
@@ -60,6 +61,15 @@ const app = createApp({
     apple: clientIds(config.APPLE_CLIENT_IDS),
     google: clientIds(config.GOOGLE_CLIENT_IDS),
   }),
+  passkeys: config.PASSKEY_RP_ID
+    ? {
+        rpId: config.PASSKEY_RP_ID,
+        rpName: config.PASSKEY_RP_NAME,
+        origins: config.PASSKEY_ORIGINS
+          ? clientIds(config.PASSKEY_ORIGINS)
+          : [`https://${config.PASSKEY_RP_ID}`],
+      }
+    : undefined,
   devSignIn: config.DEV_SIGN_IN,
   revenueCat: {
     webhookAuth: config.REVENUECAT_WEBHOOK_AUTH,

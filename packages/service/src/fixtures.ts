@@ -36,7 +36,8 @@ export async function resetFixtures(database: Database): Promise<void> {
   await withTransaction(database, async (client) => {
     await client.query(`
       TRUNCATE TABLE
-        generation_cost_events, credit_ledger, account_identities, sessions, accounts
+        generation_cost_events, credit_ledger, account_identities, passkey_credentials,
+        passkey_challenges, sessions, accounts
       CASCADE
     `);
 
