@@ -293,3 +293,16 @@ instead of copying the garment board.
   after upload. It was added to FORM Internal by API (`IN_BETA_TESTING`) and has
   German **What to Test** notes.
 - Installation on the physical phone has not been observed.
+
+## Release on 2026-12-23, build 13
+
+Released **0.1.0 (13)** to **Internal** from `main` at `798096c`. The app runs at most
+five pipeline jobs at once, the server's per-account limit. Further pieces show
+"Wartet" until they get a slot, resubmit when the server still reports every slot
+busy, and are dropped when the account changed or the piece was deleted while
+waiting. Before, adding many photos quickly marked pieces over the limit as failed.
+
+- No backend change. Stargate keeps serving the same API.
+- Build `0.1.0 (13)` (`8b353a61-1a43-4d3f-b628-2c32a9db02fa`) reached `VALID`, was added
+  to Internal by API (`IN_BETA_TESTING`) and has German **What to Test** notes.
+- Installation on the physical phone has not been observed.

@@ -73,3 +73,4 @@ Flutter fails to strip native debug symbols.
 | --- | --- | --- | --- |
 | 2026-12-23 | 0.1.0 | 6 | First internal test. Available to FORM Internal. |
 | 2026-12-23 | 0.1.0 | 7 | Rebuilt from main for API contract 6. Published to FORM Internal. |
+| 2026-12-23 | 0.1.0 | 8 | Five-job limit and "Wartet" state, from main at `798096c`. Published to FORM Internal. |
