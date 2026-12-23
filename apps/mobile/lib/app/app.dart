@@ -18,6 +18,7 @@ import 'package:form_mobile/generated/locale_keys.g.dart';
 import 'package:form_mobile/navigation/app_router.dart';
 import 'package:form_mobile/repository/collection_counts_repository.dart';
 import 'package:form_mobile/repository/store_repository.dart';
+import 'package:form_mobile/repository/wardrobe_repository.dart';
 import 'package:go_router/go_router.dart';
 
 class FormApp extends StatefulWidget {
@@ -86,6 +87,7 @@ class _FormAppState extends State<FormApp> {
     }
     if (status == ConnectionStatus.ready) {
       unawaited(context.read<CreditsCubit>().refresh());
+      unawaited(context.read<WardrobeRepository>().refreshKinds());
       final initial = !_hasLoaded;
       _hasLoaded = true;
       final path = _router.routeInformationProvider.value.uri.path;

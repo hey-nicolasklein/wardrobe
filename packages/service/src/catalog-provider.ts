@@ -75,7 +75,8 @@ export const formalityLevels: readonly Formality[] = ['casual', 'smart-casual', 
 /** Derived filter tags for a piece, read from its shelf image. The user never reviews them. */
 export type ItemTraits = {
   warmth: Warmth;
-  // Lowercase garment type finer than the category, e.g. "shorts", "puffer jacket", "loafers".
+  // Lowercase garment type finer than the category, e.g. "shorts", "loafers",
+  // with length or leg shape where it matters: "ankle-length coat", "balloon pants".
   kind: string;
   brand: string | null;
   formality: Formality;
@@ -86,7 +87,7 @@ const itemTraitsSchema = z.object({
     z.object({
       id: z.string(),
       warmth: z.enum(['light', 'mid', 'warm']),
-      kind: z.string().trim().toLowerCase().min(1).max(40),
+      kind: z.string().trim().toLowerCase().min(1).max(60),
       brand: z.string().trim().min(1).max(40).nullable(),
       formality: z.enum(['casual', 'smart-casual', 'business', 'formal']),
     }),
@@ -762,7 +763,7 @@ export class OpenAICatalogProvider implements CatalogProvider {
               content: [
                 {
                   type: 'input_text',
-                  text: `Tag each clothing piece from its image, which follows its id and metadata. warmth: how warm it wears. light: summer-only pieces; shorts, short skirts, sandals, flip-flops, tank tops and linen are always light. warm: winter pieces; coats, parkas, puffers, padded or shearling jackets, fur, heavy knits, wool, boots, beanies and winter scarves are always warm. mid: everything that works across seasons, such as jeans, t-shirts, shirts, sneakers, light jackets and most accessories. Judge padding, lining and fabric weight from the image, not only the name. kind: the lowercase garment type, finer than the category, one to three words, for example "shorts", "jeans", "puffer jacket", "hoodie", "sneakers", "loafers". brand: the brand when a logo, wordmark, signature design mark (such as the Nike Swoosh, adidas three stripes or the Converse star patch) or the metadata name clearly shows it, otherwise null; never guess from style alone. formality: casual, smart-casual, business or formal.`,
+                  text: `Tag each clothing piece from its image, which follows its id and metadata. warmth: how warm it wears. light: summer-only pieces; shorts, short skirts, sandals, flip-flops, tank tops and linen are always light. warm: winter pieces; coats, parkas, puffers, padded or shearling jackets, fur, heavy knits, wool, boots, beanies and winter scarves are always warm. mid: everything that works across seasons, such as jeans, t-shirts, shirts, sneakers, light jackets and most accessories. Judge padding, lining and fabric weight from the image, not only the name. kind: the lowercase garment type, finer than the category, one to five words, for example "shorts", "jeans", "puffer jacket", "hoodie", "sneakers", "loafers". Look generation draws the piece from kind, so for coats, jackets, dresses and skirts always start with where it ends on the body when worn: cropped, hip-length, thigh-length, knee-length, calf-length or ankle-length. For pants and jeans always start with the leg shape: skinny, slim, straight, wide-leg, balloon, flared or cargo. Judge both from the silhouette in the image, not from the name. Examples: "ankle-length faux-fur coat", "hip-length puffer jacket", "knee-length slip dress", "balloon pants", "straight jeans". brand: the brand when a logo, wordmark, signature design mark (such as the Nike Swoosh, adidas three stripes or the Converse star patch) or the metadata name clearly shows it, otherwise null; never guess from style alone. formality: casual, smart-casual, business or formal.`,
                 },
                 ...input.items.flatMap((item) => [
                   { type: 'input_text', text: JSON.stringify({ id: item.id, ...item.metadata }) },

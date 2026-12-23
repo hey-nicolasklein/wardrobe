@@ -953,7 +953,8 @@ class LookRepository {
         final shelfBytes = shelfAssetId != null
             ? await media.readBytes(shelfAssetId)
             : await media.readBytes(record.item.previewIdentity);
-        final origBytes = await media.readBytes(origAssetId) ?? shelfBytes;
+        final sourceBytes = await media.readBytes(origAssetId);
+        final origBytes = sourceBytes ?? shelfBytes;
         if (shelfBytes == null || origBytes == null) {
           await _markFailed(look, 'missing-garment-assets');
           return;
@@ -970,6 +971,8 @@ class LookRepository {
             'warmth': record.item.traits!.warmth,
             'formality': record.item.traits!.formality,
           },
+          if (sourceBytes != null)
+            'boundingBox': (await wardrobe?.storedBoundingBox(id))?.toJson(),
         });
         formMap['garment_shelf_$index'] = MultipartFile.fromBytes(
           shelfBytes,

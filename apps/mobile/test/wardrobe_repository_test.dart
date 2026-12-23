@@ -112,4 +112,90 @@ void main() {
       expect(await repo.cached(), isEmpty);
     },
   );
+
+  test('existing coats catch up on kind once, other traits stay', () async {
+    final dir = await Directory.systemTemp.createTemp('form-wardrobe-kind-');
+    final db = AppDatabase(NativeDatabase.memory());
+    final png = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
+    var itemId = '';
+    var classifyCalls = 0;
+    final adapter = FakeServer((request) async {
+      switch (request.path) {
+        case 'v1/pipeline/shelf-image':
+          return jsonResponse(jsonEncode({'jobId': 'job-shelf'}), 202);
+        case 'v1/pipeline/jobs/job-shelf':
+          return jsonResponse(
+            jsonEncode({
+              'jobId': 'job-shelf',
+              'kind': 'shelf-image',
+              'status': 'completed',
+              'result': {
+                'transparentPngBase64': base64Encode(png),
+                'previewWebpBase64': base64Encode(png),
+                'traits': {
+                  'warmth': 'warm',
+                  'kind': 'fur coat',
+                  'brand': null,
+                  'formality': 'casual',
+                },
+              },
+            }),
+          );
+        case 'v1/pipeline/classify-traits':
+          classifyCalls++;
+          return jsonResponse(jsonEncode({'jobId': 'job-traits'}), 202);
+        case 'v1/pipeline/jobs/job-traits':
+          return jsonResponse(
+            jsonEncode({
+              'jobId': 'job-traits',
+              'kind': 'classify-traits',
+              'status': 'completed',
+              'result': {
+                'traits': {
+                  itemId: {
+                    'warmth': 'mid',
+                    'kind': 'ankle-length fur coat',
+                    'brand': null,
+                    'formality': 'formal',
+                  },
+                },
+              },
+            }),
+          );
+      }
+      return jsonResponse('{}', 404);
+    });
+    final api = FormApi(Dio()..httpClientAdapter = adapter);
+    final media = MediaRepository(db, api, 'test', dir);
+    final repo = WardrobeRepository(db, api, 'test', media);
+    addTearDown(() async {
+      await repo.close();
+      api.close();
+      await db.close();
+      await dir.delete(recursive: true);
+    });
+
+    await media.saveBytes('source-1', Uint8List.fromList([0xff, 0xd8, 0xff]));
+    final created = await repo.createLocalItem(
+      sourcePhotoAssetId: 'source-1',
+      metadata: ItemMetadata(
+        name: 'Long Fur Coat',
+        category: 'coat',
+        colors: ['beige'],
+        notes: null,
+      ),
+      state: 'owning',
+    );
+    itemId = created.id;
+    await repo.generateShelfImage(created.id);
+
+    await repo.refreshKinds();
+    await repo.refreshKinds();
+
+    final traits = (await repo.detail(created.id)).wardrobeItem.traits!;
+    expect(traits.kind, 'ankle-length fur coat');
+    expect(traits.warmth, 'warm');
+    expect(traits.formality, 'casual');
+    expect(classifyCalls, 1);
+  });
 }

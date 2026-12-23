@@ -211,7 +211,106 @@ class WardrobeRepository {
     return item;
   }
 
-  Future<DetectionBox?> _loadBoundingBox(String itemId) async {
+  /// Bump when the server's `kind` instructions change in a way existing
+  /// pieces should catch up with. 2: length and leg shape in kind.
+  static const kindVersion = 2;
+  static const _kindCategories = {'coat', 'jacket', 'dress', 'skirt', 'pants'};
+  String get _kindVersionKey => 'kind-version:$scope';
+  bool _refreshingKinds = false;
+
+  /// Classifies the kind of existing coats, jackets, dresses, skirts and pants
+  /// again once per [kindVersion], so look generation knows how long they
+  /// fall or how the legs are cut. Only kind changes; the other traits stay.
+  /// Failures leave the version unset, so the next start tries again.
+  Future<void> refreshKinds() async {
+    final client = api;
+    if (client == null || _refreshingKinds) return;
+    if (await database.preference(_kindVersionKey) == '$kindVersion') return;
+    _refreshingKinds = true;
+    try {
+      final pending = <(ItemDetail, Uint8List)>[];
+      for (final record in await cached()) {
+        if (!_kindCategories.contains(record.item.metadata.category)) continue;
+        final detail = await cachedDetail(record.item.id);
+        final image = detail?.currentImage;
+        if (detail == null || image == null) continue;
+        final bytes = await media.readBytes(image.transparentAssetId);
+        if (bytes != null) pending.add((detail, bytes));
+      }
+      // One piece per request: in batches of 20 the model blurred lengths,
+      // calling most coats knee-length and balloon pants wide-leg.
+      for (final piece in pending) {
+        final batch = [piece];
+        final submitted = await client.postMultipart(
+          'v1/pipeline/classify-traits',
+          FormData.fromMap({
+            'payload': jsonEncode({
+              'items': [
+                for (final (detail, _) in batch)
+                  {
+                    'id': detail.wardrobeItem.id,
+                    'metadata': detail.wardrobeItem.metadata.toJson(),
+                  },
+              ],
+            }),
+            for (final (index, (_, bytes)) in batch.indexed)
+              'image_$index': MultipartFile.fromBytes(
+                bytes,
+                filename: 'item_$index.png',
+              ),
+          }),
+        );
+        final jobId = submitted['jobId'] as String?;
+        if (jobId == null || jobId.isEmpty) return;
+        final result = await client.pollPipelineJob(jobId);
+        final traits = result['traits'];
+        if (traits is! Map<String, dynamic>) return;
+        for (final (detail, _) in batch) {
+          final classified = traits[detail.wardrobeItem.id];
+          final latest = await cachedDetail(detail.wardrobeItem.id);
+          if (classified is! Map<String, dynamic> || latest == null) continue;
+          final fresh = ItemTraits.fromJson(classified);
+          final current = latest.wardrobeItem.traits;
+          final item = latest.wardrobeItem;
+          await _saveDetail(
+            ItemDetail(
+              wardrobeItem: WardrobeItem(
+                id: item.id,
+                sourcePhotoId: item.sourcePhotoId,
+                state: item.state,
+                status: item.status,
+                metadata: item.metadata,
+                traits: current == null
+                    ? fresh
+                    : ItemTraits(
+                        warmth: current.warmth,
+                        kind: fresh.kind,
+                        brand: current.brand,
+                        formality: current.formality,
+                      ),
+                currentShelfImageVersionId: item.currentShelfImageVersionId,
+                recordVersion: item.recordVersion,
+                createdAt: item.createdAt,
+                updatedAt: item.updatedAt,
+              ),
+              sourcePhoto: latest.sourcePhoto,
+              shelfImageVersions: latest.shelfImageVersions,
+              generationAttempts: latest.generationAttempts,
+            ),
+          );
+        }
+      }
+      await database.setPreference(_kindVersionKey, '$kindVersion');
+    } on Object {
+      // Offline or the server refused; the next start tries again.
+    } finally {
+      _refreshingKinds = false;
+    }
+  }
+
+  /// Where the item sits in its source photo, when it was detected on this
+  /// device. Look generation crops the source photo to it.
+  Future<DetectionBox?> storedBoundingBox(String itemId) async {
     final raw = await database.preference(_boxKey(itemId));
     if (raw == null || raw.isEmpty) return null;
     try {
@@ -291,7 +390,7 @@ class WardrobeRepository {
     );
 
     try {
-      final box = boundingBox ?? await _loadBoundingBox(id);
+      final box = boundingBox ?? await storedBoundingBox(id);
       final formMap = <String, dynamic>{
         'photo': MultipartFile.fromBytes(sourceBytes, filename: 'source.jpg'),
         'payload': jsonEncode({
