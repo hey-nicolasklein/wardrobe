@@ -146,6 +146,31 @@ class WardrobeRepository {
     return existing;
   }
 
+  /// Moves a queued piece to "generating" once its job got a slot.
+  Future<void> _markGenerating(String id, String attemptId) async {
+    final latest = await cachedDetail(id);
+    if (latest == null) return;
+    await _saveDetail(
+      ItemDetail(
+        wardrobeItem: WardrobeItem.fromJson({
+          ...latest.wardrobeItem.toJson(),
+          'status': 'generating',
+        }),
+        sourcePhoto: latest.sourcePhoto,
+        shelfImageVersions: latest.shelfImageVersions,
+        generationAttempts: [
+          for (final a in latest.generationAttempts)
+            a.id == attemptId
+                ? GenerationAttempt.fromJson({
+                    ...a.toJson(),
+                    'state': 'processing',
+                  })
+                : a,
+        ],
+      ),
+    );
+  }
+
   Future<void> _saveDetail(ItemDetail detail) async {
     await database
         .into(database.wardrobeRecords)
@@ -241,28 +266,31 @@ class WardrobeRepository {
       // calling most coats knee-length and balloon pants wide-leg.
       for (final piece in pending) {
         final batch = [piece];
-        final submitted = await client.postMultipart(
-          'v1/pipeline/classify-traits',
-          FormData.fromMap({
-            'payload': jsonEncode({
-              'items': [
-                for (final (detail, _) in batch)
-                  {
-                    'id': detail.wardrobeItem.id,
-                    'metadata': detail.wardrobeItem.metadata.toJson(),
-                  },
-              ],
+        final result = await client.withJobSlot(() async {
+          final submitted = await client.postMultipart(
+            'v1/pipeline/classify-traits',
+            FormData.fromMap({
+              'payload': jsonEncode({
+                'items': [
+                  for (final (detail, _) in batch)
+                    {
+                      'id': detail.wardrobeItem.id,
+                      'metadata': detail.wardrobeItem.metadata.toJson(),
+                    },
+                ],
+              }),
+              for (final (index, (_, bytes)) in batch.indexed)
+                'image_$index': MultipartFile.fromBytes(
+                  bytes,
+                  filename: 'item_$index.png',
+                ),
             }),
-            for (final (index, (_, bytes)) in batch.indexed)
-              'image_$index': MultipartFile.fromBytes(
-                bytes,
-                filename: 'item_$index.png',
-              ),
-          }),
-        );
-        final jobId = submitted['jobId'] as String?;
-        if (jobId == null || jobId.isEmpty) return;
-        final result = await client.pollPipelineJob(jobId);
+          );
+          final jobId = submitted['jobId'] as String?;
+          if (jobId == null || jobId.isEmpty) return null;
+          return client.pollPipelineJob(jobId);
+        });
+        if (result == null) return;
         final traits = result['traits'];
         if (traits is! Map<String, dynamic>) return;
         for (final (detail, _) in batch) {
@@ -347,7 +375,8 @@ class WardrobeRepository {
       wardrobeItemId: id,
       sourcePhotoId: current.sourcePhoto.id,
       detectionProposalId: null,
-      state: 'processing',
+      // Waits for a job slot first, see FormApi.withJobSlot.
+      state: 'queued',
       reviewedMetadata: current.wardrobeItem.metadata,
       model: 'gpt-image-2.5-flare',
       quality: quality,
@@ -367,11 +396,11 @@ class WardrobeRepository {
       finishedAt: null,
     );
 
-    final generatingItem = WardrobeItem(
+    final queuedItem = WardrobeItem(
       id: current.wardrobeItem.id,
       sourcePhotoId: current.wardrobeItem.sourcePhotoId,
       state: current.wardrobeItem.state,
-      status: 'generating',
+      status: 'queued',
       metadata: current.wardrobeItem.metadata,
       traits: current.wardrobeItem.traits,
       currentShelfImageVersionId:
@@ -382,7 +411,7 @@ class WardrobeRepository {
     );
     await _saveDetail(
       ItemDetail(
-        wardrobeItem: generatingItem,
+        wardrobeItem: queuedItem,
         sourcePhoto: current.sourcePhoto,
         shelfImageVersions: current.shelfImageVersions,
         generationAttempts: [pendingAttempt, ...current.generationAttempts],
@@ -413,16 +442,27 @@ class WardrobeRepository {
         }
       }
 
-      final submitted = await client.postMultipart(
-        'v1/pipeline/shelf-image',
-        FormData.fromMap(formMap),
+      final form = FormData.fromMap(formMap);
+      final result = await client.withJobSlot(
+        () async {
+          await _markGenerating(id, attemptId);
+          final submitted = await client.postMultipart(
+            'v1/pipeline/shelf-image',
+            form.clone(),
+          );
+          final jobId = submitted['jobId'] as String?;
+          if (jobId == null || jobId.isEmpty) {
+            throw const FormApiException(ApiFailure.incompatible);
+          }
+          return client.pollPipelineJob(jobId);
+        },
+        // Deleting the piece or resetting the wardrobe drops its attempt.
+        stillWanted: () async =>
+            (await cachedDetail(id))?.generationAttempts.any(
+              (a) => a.id == attemptId,
+            ) ??
+            false,
       );
-      final jobId = submitted['jobId'] as String?;
-      if (jobId == null || jobId.isEmpty) {
-        throw const FormApiException(ApiFailure.incompatible);
-      }
-
-      final result = await client.pollPipelineJob(jobId);
       final transparentBytes = base64Decode(
         result['transparentPngBase64'] as String,
       );

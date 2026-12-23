@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -112,6 +113,79 @@ void main() {
       expect(await repo.cached(), isEmpty);
     },
   );
+
+  test('a piece shows as waiting until its job gets a slot', () async {
+    final dir = await Directory.systemTemp.createTemp('form-wardrobe-wait-');
+    final db = AppDatabase(NativeDatabase.memory());
+    final submitted = <String>[];
+    final adapter = FakeServer((request) async {
+      if (request.path == 'v1/pipeline/shelf-image') {
+        submitted.add(request.path);
+        return jsonResponse(jsonEncode({'jobId': 'job-wait'}), 202);
+      }
+      if (request.path == 'v1/pipeline/jobs/job-wait') {
+        return jsonResponse(
+          jsonEncode({
+            'jobId': 'job-wait',
+            'kind': 'shelf-image',
+            'status': 'completed',
+            'result': {
+              'transparentPngBase64': base64Encode([137, 80, 78, 71]),
+              'previewWebpBase64': base64Encode([82, 73, 70, 70]),
+              'traits': null,
+              'model': 'gpt-image-2.5-flare',
+              'quality': 'low',
+              'size': '816x816',
+              'promptVersion': 'laid-flat-v6',
+              'providerRequestId': 'req-wait',
+              'costMicrounits': 12000,
+            },
+          }),
+        );
+      }
+      return jsonResponse('{}', 404);
+    });
+    final api = FormApi(Dio()..httpClientAdapter = adapter);
+    final media = MediaRepository(db, api, 'test', dir);
+    final repo = WardrobeRepository(db, api, 'test', media);
+    addTearDown(() async {
+      await repo.close();
+      api.close();
+      await db.close();
+      await dir.delete(recursive: true);
+    });
+    await media.saveBytes('source-1', Uint8List.fromList([0xff, 0xd8, 0xff]));
+    final created = await repo.createLocalItem(
+      sourcePhotoAssetId: 'source-1',
+      metadata: ItemMetadata(
+        name: 'Navy Overshirt',
+        category: 'jacket',
+        colors: ['navy'],
+        notes: null,
+      ),
+      state: 'owning',
+    );
+
+    final busy = Completer<void>();
+    final others = [
+      for (var i = 0; i < FormApi.maxParallelJobs; i++)
+        api.withJobSlot(() => busy.future),
+    ];
+    final generation = repo.generateShelfImage(created.id);
+    await pumpEventQueue();
+    final waiting = await repo.detail(created.id);
+    expect(waiting.wardrobeItem.status, 'queued');
+    expect(waiting.generationAttempts.first.state, 'queued');
+    expect(waiting.generating, isTrue);
+    expect(submitted, isEmpty);
+
+    busy.complete();
+    await Future.wait(others);
+    await generation;
+    final done = await repo.detail(created.id);
+    expect(done.wardrobeItem.status, 'ready');
+    expect(submitted, hasLength(1));
+  });
 
   test('existing coats catch up on kind once, other traits stay', () async {
     final dir = await Directory.systemTemp.createTemp('form-wardrobe-kind-');
