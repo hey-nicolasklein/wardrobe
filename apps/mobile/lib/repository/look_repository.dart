@@ -481,52 +481,54 @@ class LookRepository {
         }
       }
 
-      final submitted = await client.request(
-        'v1/pipeline/propose-looks',
-        method: 'POST',
-        data: {
-          'candidates': [
-            for (final entry in readyItems)
-              {
-                'id': entry.id,
-                'metadata': entry.metadata.toJson(),
-                if (entry.traits != null) ...{
-                  'warmth': entry.traits!.warmth,
-                  'kind': entry.traits!.kind,
-                  'formality': entry.traits!.formality,
+      return client.withJobSlot(() async {
+        final submitted = await client.request(
+          'v1/pipeline/propose-looks',
+          method: 'POST',
+          data: {
+            'candidates': [
+              for (final entry in readyItems)
+                {
+                  'id': entry.id,
+                  'metadata': entry.metadata.toJson(),
+                  if (entry.traits != null) ...{
+                    'warmth': entry.traits!.warmth,
+                    'kind': entry.traits!.kind,
+                    'formality': entry.traits!.formality,
+                  },
+                  'createdAt': entry.createdAt.toUtc().toIso8601String(),
                 },
-                'createdAt': entry.createdAt.toUtc().toIso8601String(),
-              },
-          ],
-          'exactItemIds': exactItemIds,
-          'categories': [
-            ...categories,
-            if (weather != null)
-              ?layerCategory(readyItems, weather, exactItemIds),
-          ],
-          'occasion': occasion,
-          'style': style,
-          'completion': completion,
-          'count': count,
-          'excludedItemIds': excludedItemIds,
-          'recentLooks': recentLooks,
-          'siblingLooks': [
-            for (final s in keptOpen)
-              {
-                'itemIds': s.wardrobeItemIds,
-                'concept': s.concept?.toJson(),
-              },
-          ],
-          'likedOutfits': likedOutfits.take(40).toList(),
-          'shotWeights': await shotWeights(),
-        },
-      );
-      final jobId = submitted['jobId'] as String?;
-      if (jobId == null || jobId.isEmpty) {
-        throw const FormApiException(ApiFailure.incompatible);
-      }
-      final result = await client.pollPipelineJob(jobId);
-      return result['proposals'] as List<dynamic>? ?? const [];
+            ],
+            'exactItemIds': exactItemIds,
+            'categories': [
+              ...categories,
+              if (weather != null)
+                ?layerCategory(readyItems, weather, exactItemIds),
+            ],
+            'occasion': occasion,
+            'style': style,
+            'completion': completion,
+            'count': count,
+            'excludedItemIds': excludedItemIds,
+            'recentLooks': recentLooks,
+            'siblingLooks': [
+              for (final s in keptOpen)
+                {
+                  'itemIds': s.wardrobeItemIds,
+                  'concept': s.concept?.toJson(),
+                },
+            ],
+            'likedOutfits': likedOutfits.take(40).toList(),
+            'shotWeights': await shotWeights(),
+          },
+        );
+        final jobId = submitted['jobId'] as String?;
+        if (jobId == null || jobId.isEmpty) {
+          throw const FormApiException(ApiFailure.incompatible);
+        }
+        final result = await client.pollPipelineJob(jobId);
+        return result['proposals'] as List<dynamic>? ?? const [];
+      });
     }
 
     late final List<dynamic> rawProposals;
@@ -1062,17 +1064,19 @@ class LookRepository {
         'categories': look.settings?.categories ?? const <String>[],
       });
 
-      final submitted = await client.postMultipart(
-        'v1/pipeline/generate-look',
-        FormData.fromMap(formMap),
-      );
-      final jobId = submitted['jobId'] as String?;
-      if (jobId == null || jobId.isEmpty) {
+      final result = await client.withJobSlot(() async {
+        final submitted = await client.postMultipart(
+          'v1/pipeline/generate-look',
+          FormData.fromMap(formMap),
+        );
+        final jobId = submitted['jobId'] as String?;
+        if (jobId == null || jobId.isEmpty) return null;
+        return client.pollPipelineJob(jobId);
+      });
+      if (result == null) {
         await _markFailed(look, 'incompatible');
         return;
       }
-
-      final result = await client.pollPipelineJob(jobId);
       // Guard against recreating a look deleted or reset while generating.
       if (await _findLook(look.id) == null) return;
       final pngBytes = base64Decode(result['pngBase64'] as String);

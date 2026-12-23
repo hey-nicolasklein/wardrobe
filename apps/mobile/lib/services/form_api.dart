@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -44,6 +45,35 @@ class FormApi {
   );
 
   final Dio _dio;
+
+  /// The server runs at most this many pipeline jobs per account at once
+  /// (`maxActiveJobsPerAccount`) and rejects any submission beyond it.
+  static const maxParallelJobs = 5;
+  int _runningJobs = 0;
+  final _waitingJobs = Queue<Completer<void>>();
+
+  /// Runs [job], which should submit a pipeline job and poll it to the end,
+  /// once fewer than [maxParallelJobs] such jobs are running. Detection is
+  /// polled by IntakeBloc and does not take a slot.
+  Future<T> withJobSlot<T>(Future<T> Function() job) async {
+    if (_runningJobs >= maxParallelJobs) {
+      final turn = Completer<void>();
+      _waitingJobs.add(turn);
+      await turn.future;
+    } else {
+      _runningJobs++;
+    }
+    try {
+      return await job();
+    } finally {
+      // Hand the slot straight to the next waiter, or free it.
+      if (_waitingJobs.isNotEmpty) {
+        _waitingJobs.removeFirst().complete();
+      } else {
+        _runningJobs--;
+      }
+    }
+  }
 
   Future<Map<String, dynamic>> _get(String path) async {
     try {

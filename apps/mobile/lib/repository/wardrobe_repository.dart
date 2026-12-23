@@ -241,28 +241,31 @@ class WardrobeRepository {
       // calling most coats knee-length and balloon pants wide-leg.
       for (final piece in pending) {
         final batch = [piece];
-        final submitted = await client.postMultipart(
-          'v1/pipeline/classify-traits',
-          FormData.fromMap({
-            'payload': jsonEncode({
-              'items': [
-                for (final (detail, _) in batch)
-                  {
-                    'id': detail.wardrobeItem.id,
-                    'metadata': detail.wardrobeItem.metadata.toJson(),
-                  },
-              ],
+        final result = await client.withJobSlot(() async {
+          final submitted = await client.postMultipart(
+            'v1/pipeline/classify-traits',
+            FormData.fromMap({
+              'payload': jsonEncode({
+                'items': [
+                  for (final (detail, _) in batch)
+                    {
+                      'id': detail.wardrobeItem.id,
+                      'metadata': detail.wardrobeItem.metadata.toJson(),
+                    },
+                ],
+              }),
+              for (final (index, (_, bytes)) in batch.indexed)
+                'image_$index': MultipartFile.fromBytes(
+                  bytes,
+                  filename: 'item_$index.png',
+                ),
             }),
-            for (final (index, (_, bytes)) in batch.indexed)
-              'image_$index': MultipartFile.fromBytes(
-                bytes,
-                filename: 'item_$index.png',
-              ),
-          }),
-        );
-        final jobId = submitted['jobId'] as String?;
-        if (jobId == null || jobId.isEmpty) return;
-        final result = await client.pollPipelineJob(jobId);
+          );
+          final jobId = submitted['jobId'] as String?;
+          if (jobId == null || jobId.isEmpty) return null;
+          return client.pollPipelineJob(jobId);
+        });
+        if (result == null) return;
         final traits = result['traits'];
         if (traits is! Map<String, dynamic>) return;
         for (final (detail, _) in batch) {
@@ -413,16 +416,17 @@ class WardrobeRepository {
         }
       }
 
-      final submitted = await client.postMultipart(
-        'v1/pipeline/shelf-image',
-        FormData.fromMap(formMap),
-      );
-      final jobId = submitted['jobId'] as String?;
-      if (jobId == null || jobId.isEmpty) {
-        throw const FormApiException(ApiFailure.incompatible);
-      }
-
-      final result = await client.pollPipelineJob(jobId);
+      final result = await client.withJobSlot(() async {
+        final submitted = await client.postMultipart(
+          'v1/pipeline/shelf-image',
+          FormData.fromMap(formMap),
+        );
+        final jobId = submitted['jobId'] as String?;
+        if (jobId == null || jobId.isEmpty) {
+          throw const FormApiException(ApiFailure.incompatible);
+        }
+        return client.pollPipelineJob(jobId);
+      });
       final transparentBytes = base64Decode(
         result['transparentPngBase64'] as String,
       );
