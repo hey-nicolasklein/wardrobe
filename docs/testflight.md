@@ -277,3 +277,19 @@ Wetterdienst in full.
   after upload. It was added to FORM Internal by API (`IN_BETA_TESTING`) and has
   German **What to Test** notes.
 - Installation on the physical phone has not been observed.
+
+## Release on 2026-12-23, build 12
+
+Released **0.1.0 (12)** to **Internal** from `main` at `932ebe3`. Looks keep garments
+at their real length and shape again: the app sends each piece's stored bounding box
+so the server crops its source photo, and `kind` now names length and leg shape
+("ankle-length faux-fur coat", "balloon pants"). Existing coats, jackets, dresses,
+skirts and pants are classified again once on connect. Try-ons return one photo
+instead of copying the garment board.
+
+- Stargate serves `932ebe3` (`deploy/ship.sh api`), which carries the new try-on
+  prompt, the crop and the length vocabulary for `kind`.
+- Build `0.1.0 (12)` (`c452c852-f16b-4157-be14-5ce31550d40f`) reached `VALID` shortly
+  after upload. It was added to FORM Internal by API (`IN_BETA_TESTING`) and has
+  German **What to Test** notes.
+- Installation on the physical phone has not been observed.
