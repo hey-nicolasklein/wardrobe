@@ -416,17 +416,26 @@ class WardrobeRepository {
         }
       }
 
-      final result = await client.withJobSlot(() async {
-        final submitted = await client.postMultipart(
-          'v1/pipeline/shelf-image',
-          FormData.fromMap(formMap),
-        );
-        final jobId = submitted['jobId'] as String?;
-        if (jobId == null || jobId.isEmpty) {
-          throw const FormApiException(ApiFailure.incompatible);
-        }
-        return client.pollPipelineJob(jobId);
-      });
+      final form = FormData.fromMap(formMap);
+      final result = await client.withJobSlot(
+        () async {
+          final submitted = await client.postMultipart(
+            'v1/pipeline/shelf-image',
+            form.clone(),
+          );
+          final jobId = submitted['jobId'] as String?;
+          if (jobId == null || jobId.isEmpty) {
+            throw const FormApiException(ApiFailure.incompatible);
+          }
+          return client.pollPipelineJob(jobId);
+        },
+        // Deleting the piece or resetting the wardrobe drops its attempt.
+        stillWanted: () async =>
+            (await cachedDetail(id))?.generationAttempts.any(
+              (a) => a.id == attemptId,
+            ) ??
+            false,
+      );
       final transparentBytes = base64Decode(
         result['transparentPngBase64'] as String,
       );

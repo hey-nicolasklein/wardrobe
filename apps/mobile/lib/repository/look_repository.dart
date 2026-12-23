@@ -1064,15 +1064,19 @@ class LookRepository {
         'categories': look.settings?.categories ?? const <String>[],
       });
 
-      final result = await client.withJobSlot(() async {
-        final submitted = await client.postMultipart(
-          'v1/pipeline/generate-look',
-          FormData.fromMap(formMap),
-        );
-        final jobId = submitted['jobId'] as String?;
-        if (jobId == null || jobId.isEmpty) return null;
-        return client.pollPipelineJob(jobId);
-      });
+      final form = FormData.fromMap(formMap);
+      final result = await client.withJobSlot(
+        () async {
+          final submitted = await client.postMultipart(
+            'v1/pipeline/generate-look',
+            form.clone(),
+          );
+          final jobId = submitted['jobId'] as String?;
+          if (jobId == null || jobId.isEmpty) return null;
+          return client.pollPipelineJob(jobId);
+        },
+        stillWanted: () async => await _findLook(look.id) != null,
+      );
       if (result == null) {
         await _markFailed(look, 'incompatible');
         return;

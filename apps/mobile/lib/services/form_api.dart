@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:collection';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:form_mobile/models/server_info.dart';
 
 // Stable categories keep server messages and personal payloads out of UI/logs.
@@ -17,7 +17,7 @@ class FormApiException implements Exception {
 }
 
 class FormApi {
-  FormApi(this._dio);
+  FormApi(this._dio, {String? Function()? token}) : _sessionToken = token;
 
   /// [token] returns the current session token. Requests go without one when
   /// it is null, which the private deployment accepts.
@@ -42,9 +42,11 @@ class FormApi {
           },
         ),
       ),
+    token: token,
   );
 
   final Dio _dio;
+  final String? Function()? _sessionToken;
 
   /// The server runs at most this many pipeline jobs per account at once
   /// (`maxActiveJobsPerAccount`) and rejects any submission beyond it.
@@ -52,10 +54,25 @@ class FormApi {
   int _runningJobs = 0;
   final _waitingJobs = Queue<Completer<void>>();
 
+  /// How long a job waits before resubmitting after the server reported all
+  /// slots busy, multiplied by the attempt number.
+  @visibleForTesting
+  Duration busyRetryDelay = const Duration(seconds: 5);
+  static const _maxBusyRetries = 4;
+
   /// Runs [job], which should submit a pipeline job and poll it to the end,
   /// once fewer than [maxParallelJobs] such jobs are running. Detection is
-  /// polled by IntakeBloc and does not take a slot.
-  Future<T> withJobSlot<T>(Future<T> Function() job) async {
+  /// polled by IntakeBloc and does not take a slot, so [job] is resubmitted
+  /// when the server still answers `too-many-active-jobs`. That error comes
+  /// from the submit request, so [job] must rebuild or clone its form data.
+  ///
+  /// Before each submit the job is dropped when the session changed since it
+  /// was queued, or when [stillWanted] says its record is gone.
+  Future<T> withJobSlot<T>(
+    Future<T> Function() job, {
+    Future<bool> Function()? stillWanted,
+  }) async {
+    final session = _sessionToken?.call();
     if (_runningJobs >= maxParallelJobs) {
       final turn = Completer<void>();
       _waitingJobs.add(turn);
@@ -64,7 +81,29 @@ class FormApi {
       _runningJobs++;
     }
     try {
-      return await job();
+      for (var attempt = 1; ; attempt++) {
+        if (_sessionToken?.call() != session) {
+          throw const FormApiException(
+            ApiFailure.missingSession,
+            code: 'session-changed',
+          );
+        }
+        if (stillWanted != null && !await stillWanted()) {
+          throw const FormApiException(
+            ApiFailure.rejected,
+            code: 'job-cancelled',
+          );
+        }
+        try {
+          return await job();
+        } on FormApiException catch (error) {
+          if (error.code != 'too-many-active-jobs' ||
+              attempt > _maxBusyRetries) {
+            rethrow;
+          }
+          await Future<void>.delayed(busyRetryDelay * attempt);
+        }
+      }
     } finally {
       // Hand the slot straight to the next waiter, or free it.
       if (_waitingJobs.isNotEmpty) {
