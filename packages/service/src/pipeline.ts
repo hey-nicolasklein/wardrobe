@@ -326,6 +326,7 @@ export class PipelineManager {
 
   private async run<T>(entry: JobEntry, work: (signal: AbortSignal) => Promise<T>): Promise<void> {
     entry.status = 'running';
+    const startedAtMs = Date.now();
     const controller = new AbortController();
     entry.controller = controller;
     const timer = setTimeout(() => controller.abort(), this.requestTimeoutMs);
@@ -338,6 +339,11 @@ export class PipelineManager {
       entry.status = 'failed';
       entry.error = mapPipelineError(error);
       entry.finishedAtMs = Date.now();
+      // Clients only see the mapped error, so the cause lives in the server log.
+      console.error(
+        `Pipeline job ${entry.jobId} (${entry.kind}) failed after ${entry.finishedAtMs - startedAtMs}ms: ${entry.error.category}/${entry.error.code}`,
+        error,
+      );
       if (entry.charged) {
         await refundPipelineJob(this.database, entry.jobId).catch((refundError) => {
           console.error(`Failed to refund credits for job ${entry.jobId}:`, refundError);
