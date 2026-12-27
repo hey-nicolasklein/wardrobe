@@ -191,7 +191,18 @@ class IntakeRepository {
     }
     final status = data['status'];
     if (status == 'failed') {
-      draft.phase = DraftPhase.manual;
+      final error = data['error'] as Map<String, dynamic>?;
+      if (error?['retryable'] == false) {
+        draft.phase = DraftPhase.manual;
+      } else {
+        // A timeout or rate limit says nothing about the photo, so the draft
+        // waits for a retry, which detects again.
+        draft
+          ..intent = null
+          ..phase = DraftPhase.uploaded;
+        await persist(draft);
+        throw StateError('Detection job $jobId failed.');
+      }
     } else if (status == 'completed') {
       final result = data['result'] as Map<String, dynamic>?;
       if (result == null) {
