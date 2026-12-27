@@ -306,3 +306,17 @@ waiting. Before, adding many photos quickly marked pieces over the limit as fail
 - Build `0.1.0 (13)` (`8b353a61-1a43-4d3f-b628-2c32a9db02fa`) reached `VALID`, was added
   to Internal by API (`IN_BETA_TESTING`) and has German **What to Test** notes.
 - Installation on the physical phone has not been observed.
+
+## Release on 2026-12-27, build 14
+
+Released **0.1.0 (14)** to **Internal** from `main` at `3f4f473` (#50). `kind` now names
+unusual surfaces such as faux fur, so a black faux-fur puffer no longer renders as plain
+nylon in looks. `kindVersion` 3 re-classifies existing coats, jackets, dresses, skirts and
+pants once. A retryable failed detection shows "Dieser Schritt ist fehlgeschlagen" with a
+retry instead of the manual form.
+
+- Stargate serves `3f4f473.165907` (`deploy/ship.sh`), which carries the new kind rule and
+  logs failed pipeline jobs.
+- Build `0.1.0 (14)` (`336b4e57-1c2d-43db-9f8b-23f45ed166f0`) reached `VALID`, was added
+  to Internal by API (`IN_BETA_TESTING`) and has German **What to Test** notes.
+- Installation on the physical phone has not been observed.
