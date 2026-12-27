@@ -25,6 +25,40 @@ Future<String> _writeJpeg(Directory dir, String name) async {
   return file.path;
 }
 
+typedef _Harness = ({IntakeBloc bloc, WardrobeRepository wardrobe});
+
+_Harness _harness(Directory dir, AppDatabase db, FakeServer adapter) {
+  final api = FormApi(Dio()..httpClientAdapter = adapter);
+  final media = MediaRepository(
+    db,
+    api,
+    'test',
+    Directory('${dir.path}/media'),
+  );
+  final wardrobe = WardrobeRepository(db, api, 'test', media);
+  final repo = IntakeRepository(
+    db,
+    api,
+    'test',
+    Directory('${dir.path}/intake'),
+    PhotoPreparation(),
+    wardrobe.refreshAndNotify,
+    wardrobe: wardrobe,
+  );
+  final bloc = IntakeBloc(
+    repo,
+    pollInterval: const Duration(milliseconds: 20),
+  );
+  addTearDown(() async {
+    await bloc.close();
+    await wardrobe.close();
+    api.close();
+    await db.close();
+    await dir.delete(recursive: true);
+  });
+  return (bloc: bloc, wardrobe: wardrobe);
+}
+
 void main() {
   test(
     'intake detects via pipeline, saves locally, and triggers shelf generation',
@@ -102,34 +136,7 @@ void main() {
         }
         return jsonResponse('{}', 404);
       });
-      final api = FormApi(Dio()..httpClientAdapter = adapter);
-      final media = MediaRepository(
-        db,
-        api,
-        'test',
-        Directory('${dir.path}/media'),
-      );
-      final wardrobe = WardrobeRepository(db, api, 'test', media);
-      final repo = IntakeRepository(
-        db,
-        api,
-        'test',
-        Directory('${dir.path}/intake'),
-        PhotoPreparation(),
-        wardrobe.refreshAndNotify,
-        wardrobe: wardrobe,
-      );
-      final bloc = IntakeBloc(
-        repo,
-        pollInterval: const Duration(milliseconds: 20),
-      );
-      addTearDown(() async {
-        await bloc.close();
-        await wardrobe.close();
-        api.close();
-        await db.close();
-        await dir.delete(recursive: true);
-      });
+      final (:bloc, :wardrobe) = _harness(dir, db, adapter);
 
       final photoPath = await _writeJpeg(dir, 'outfit.jpg');
       bloc
@@ -149,6 +156,94 @@ void main() {
       final items = await wardrobe.cached();
       expect(items.length, 1);
       expect(items.first.item.metadata.name, 'Navy Overshirt');
+    },
+  );
+
+  test(
+    'a failed detection offers a retry instead of the manual form',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('form-intake-test-');
+      final db = AppDatabase(NativeDatabase.memory());
+      var detects = 0;
+      final adapter = FakeServer((request) async {
+        if (request.path == 'v1/pipeline/detect') {
+          detects++;
+          return jsonResponse(
+            jsonEncode({'jobId': 'job-detect-$detects'}),
+            202,
+          );
+        }
+        if (request.path == 'v1/pipeline/jobs/job-detect-1') {
+          return jsonResponse(
+            jsonEncode({
+              'jobId': 'job-detect-1',
+              'kind': 'detect',
+              'status': 'failed',
+              'error': {
+                'category': 'timeout',
+                'code': 'timeout',
+                'message': 'Timed out.',
+                'retryable': true,
+              },
+            }),
+          );
+        }
+        if (request.path == 'v1/pipeline/jobs/job-detect-2') {
+          return jsonResponse(
+            jsonEncode({
+              'jobId': 'job-detect-2',
+              'kind': 'detect',
+              'status': 'completed',
+              'result': {
+                'detections': [
+                  {
+                    'id': 'det-0123456789abcdef',
+                    'name': 'White Faux-Fur Coat',
+                    'category': 'coat',
+                    'colors': ['white'],
+                    'boundingBox': {
+                      'x': 100,
+                      'y': 100,
+                      'width': 500,
+                      'height': 600,
+                    },
+                  },
+                ],
+                'subjectBox': null,
+                'model': 'gpt-5.6-luna',
+                'providerRequestId': 'req-1',
+                'costMicrounits': 100,
+              },
+            }),
+          );
+        }
+        return jsonResponse('{}', 404);
+      });
+      final (:bloc, wardrobe: _) = _harness(dir, db, adapter);
+
+      bloc
+        ..availability(online: true, foreground: true)
+        ..add(
+          IntakeEvent(
+            IntakeAction.add,
+            paths: [await _writeJpeg(dir, 'outfit.jpg')],
+          ),
+        );
+
+      final failed = await bloc.stream.firstWhere(
+        (s) => s.drafts.isNotEmpty && s.drafts.first.failure != null,
+      );
+      expect(failed.drafts.first.phase, isNot(DraftPhase.manual));
+
+      bloc.add(IntakeEvent(IntakeAction.retry, id: failed.drafts.first.id));
+      final ready = await bloc.stream.firstWhere(
+        (s) => s.drafts.isNotEmpty && s.drafts.first.phase == DraftPhase.ready,
+      );
+      expect(
+        ready.drafts.first.choices.single.proposal!.name,
+        'White Faux-Fur Coat',
+      );
+      expect(detects, 2);
     },
   );
 }

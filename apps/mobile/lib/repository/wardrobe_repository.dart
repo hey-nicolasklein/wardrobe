@@ -237,8 +237,9 @@ class WardrobeRepository {
   }
 
   /// Bump when the server's `kind` instructions change in a way existing
-  /// pieces should catch up with. 2: length and leg shape in kind.
-  static const kindVersion = 2;
+  /// pieces should catch up with. 2: length and leg shape in kind. 3: unusual
+  /// surfaces such as faux fur in kind.
+  static const kindVersion = 3;
   static const _kindCategories = {'coat', 'jacket', 'dress', 'skirt', 'pants'};
   String get _kindVersionKey => 'kind-version:$scope';
   bool _refreshingKinds = false;
