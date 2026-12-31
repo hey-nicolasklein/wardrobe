@@ -16,7 +16,6 @@ colors:
   surface: "#FFFFFF"
   brick: "#A34B3C"
   brick-tint: "#F6E9E5"
-  coin-gold: "#E2C27E"
   coin-rim: "#C39A62"
   coin-ink: "#7E5F2C"
   coin-tint: "#F7F0DF"
@@ -183,11 +182,11 @@ A restrained palette of linen, sage and charcoal with a single forest accent. Sa
 
 ### Semantic
 - **Brick** (brick) on **Brick Tint** (brick-tint): errors, destructive actions and failed states. Muted terracotta, not alarm red.
-- **Coin Gold** family (coin-gold, coin-rim, coin-ink, coin-tint): credits and costs only. Gold means money, nowhere else.
+- **Coin Gold** family (coin-rim, coin-ink, coin-tint): credits and costs only. Gold means money, nowhere else.
 - **Liked** (liked): the heart on a liked look. The only bright warm accent, kept to one icon.
 
 ### Content tints
-Category, occasion and look-style chips each carry an ink and tint pair (for example sage for tops, dusty rose for bottoms, slate blue for shoes, ochre for accessories). Garment color swatches use softened, slightly greyed versions of each color family. These tints label content and are never used for UI chrome. Source: `FormTokens.category`, `occasions`, `lookStyles`, `colorSwatches`.
+Category and occasion chips each carry an ink and tint pair (for example sage for tops, dusty rose for bottoms, slate blue for shoes, ochre for accessories). Garment color swatches use softened, slightly greyed versions of each color family. These tints label content and are never used for UI chrome. Source: `FormTokens.category`, `occasions`, `colorSwatches`.
 
 ### Named Rules
 **The Clothes Are the Color Rule.** UI chrome stays inside the linen, sage and charcoal band. If something on screen is more saturated than the garment photos, it has to justify itself.
@@ -204,7 +203,7 @@ Category, occasion and look-style chips each carry an ink and tint pair (for exa
 **Character:** A bookish, slightly literary serif for the moments that speak to you ("A home for your favourites."), paired with an invisible system sans for everything you operate. The serif is the voice and the sans does the work.
 
 ### Hierarchy
-- **Display** (400, 43px, 1.08, -1.8px tracking): page heroes. Reduced to 36px inside `FormHero` on tab pages.
+- **Display** (400, 43px, 1.08, -1.8px tracking): page heroes. Reduced to 36px on tab pages.
 - **Headline** (400, 29px, -0.5px): page headers, sheet titles, empty-state titles.
 - **Title** (600, 17px): app bar titles and section titles in sans.
 - **Body** (400, 14px, 1.55): running text and descriptions. 16px for input text.
@@ -235,7 +234,7 @@ Flat by default. Surfaces separate through tone (paper, field, white) and 1px ha
 Depth appears only for things that actually float above the page:
 
 ### Shadow Vocabulary
-- **Lifted panel** (`0 6px 18px rgba(29,40,28,0.08)`): a panel that animates into view over the grid, and the floating add button on the feed.
+- **Lifted panel** (`0 6px 18px rgba(29,40,28,0.08)`): a panel that animates into view over the grid.
 - **Resting knob** (`0 1px 4px rgba(39,55,27,0.04)`): the selected thumb of a segmented switch.
 - **Badge lift** (`0 2px 8px rgba(38,53,29,0.07)`): check badges on flat-lay pieces.
 

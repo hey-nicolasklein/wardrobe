@@ -22,8 +22,6 @@ class CachedMedia extends StatefulWidget {
     this.previewPath,
     this.fit = BoxFit.contain,
     this.entrance = MediaEntrance.none,
-    this.placeholder = true,
-    this.borderRadius,
     super.key,
   });
   final String identity;
@@ -32,13 +30,6 @@ class CachedMedia extends StatefulWidget {
   final BoxFit fit;
   final MediaEntrance entrance;
 
-  /// Whether a field-coloured box stands in while the image loads. Off where
-  /// a box would look broken, such as the floating pieces of a cloud.
-  final bool placeholder;
-
-  /// Rounds the corners of the image itself, where it lands inside the box
-  /// after [fit]. Only meaningful with [BoxFit.contain].
-  final BorderRadius? borderRadius;
   @override
   State<CachedMedia> createState() => _CachedMediaState();
 }
@@ -103,9 +94,6 @@ class _CachedMediaState extends State<CachedMedia>
     });
   }
 
-  Widget _placeholder() =>
-      widget.placeholder ? const _LoadingPulse() : const SizedBox.shrink();
-
   Widget _wrapEntrance(Widget child) {
     final entrance = widget.entrance;
     return AnimatedBuilder(
@@ -122,7 +110,7 @@ class _CachedMediaState extends State<CachedMedia>
                   child: Transform.scale(scale: 0.88 + 0.12 * t, child: child),
                 ),
               );
-        if (t == 1 || !widget.placeholder) return image;
+        if (t == 1) return image;
         // The placeholder fades out beneath the arriving image, so the slot
         // never flashes empty in between. Passthrough keeps the image's
         // constraints identical to the settled state, so it doesn't jump.
@@ -130,7 +118,7 @@ class _CachedMediaState extends State<CachedMedia>
           fit: StackFit.passthrough,
           children: [
             Positioned.fill(
-              child: Opacity(opacity: 1 - t, child: _placeholder()),
+              child: Opacity(opacity: 1 - t, child: const _LoadingPulse()),
             ),
             image,
           ],
@@ -143,92 +131,23 @@ class _CachedMediaState extends State<CachedMedia>
   Widget build(BuildContext context) => FutureBuilder<File?>(
     future: _file,
     builder: (context, snapshot) {
-      if (snapshot.data == null) return _placeholder();
-      final radius = widget.borderRadius;
-      final image = Image.file(
+      if (snapshot.data == null) return const _LoadingPulse();
+      return Image.file(
         snapshot.data!,
         fit: widget.fit,
         gaplessPlayback: true,
         frameBuilder: widget.entrance == MediaEntrance.none
             ? null
             : (context, child, frame, _) {
-                if (frame == null && !_played) return _placeholder();
+                if (frame == null && !_played) return const _LoadingPulse();
                 _startEntrance();
                 return _wrapEntrance(child);
               },
         errorBuilder: (_, _, _) =>
             const Icon(Icons.image_not_supported_outlined),
       );
-      if (radius == null) return image;
-      return _RoundedContain(
-        file: snapshot.data!,
-        radius: radius,
-        child: image,
-      );
     },
   );
-}
-
-/// Shrinks the box to the image's own proportions and clips its corners, so
-/// a contained image gets rounded edges instead of the box around it.
-class _RoundedContain extends StatefulWidget {
-  const _RoundedContain({
-    required this.file,
-    required this.radius,
-    required this.child,
-  });
-
-  final File file;
-  final BorderRadius radius;
-  final Widget child;
-
-  @override
-  State<_RoundedContain> createState() => _RoundedContainState();
-}
-
-class _RoundedContainState extends State<_RoundedContain> {
-  ImageStream? _stream;
-  late final _listener = ImageStreamListener((info, _) {
-    final ratio = info.image.width / info.image.height;
-    if (mounted && ratio != _ratio) setState(() => _ratio = ratio);
-  });
-  double? _ratio;
-
-  @override
-  void initState() {
-    super.initState();
-    _resolve();
-  }
-
-  @override
-  void didUpdateWidget(_RoundedContain oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.file.path != widget.file.path) _resolve();
-  }
-
-  @override
-  void dispose() {
-    _stream?.removeListener(_listener);
-    super.dispose();
-  }
-
-  void _resolve() {
-    _stream?.removeListener(_listener);
-    _stream = FileImage(widget.file).resolve(ImageConfiguration.empty)
-      ..addListener(_listener);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ratio = _ratio;
-    if (ratio == null) return widget.child;
-    return Center(
-      child: AspectRatio(
-        aspectRatio: ratio,
-        child: ClipRRect(borderRadius: widget.radius, child: widget.child),
-      ),
-    );
-  }
 }
 
 /// The field-coloured stand-in for an image that is still loading. It

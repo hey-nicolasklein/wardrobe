@@ -13,8 +13,6 @@ abstract final class FormTokens {
   static const costDetection = Color(0xFFC39A62);
   static const costTrack = Color(0xFFDFE1D5);
   static const coinTint = Color(0xFFF7F0DF);
-  static const coinShine = Color(0xFFFBEFC8);
-  static const coinFace = Color(0xFFE2C27E);
   static const coinRim = Color(0xFFC39A62);
   static const coinInk = Color(0xFF7E5F2C);
   static const paper = Color(0xFFF6F5F1);
@@ -97,11 +95,8 @@ abstract final class FormTokens {
 
   static ({Color ink, Color tint}) category(String category) =>
       switch (category) {
-        'tops' ||
-        'outerwear' ||
-        'dresses' ||
         'top' => (ink: const Color(0xFF6D8A68), tint: const Color(0xFFE5ECE2)),
-        'pants' || 'skirt' || 'bottom' => (
+        'bottom' => (
           ink: const Color(0xFFAA7D73),
           tint: const Color(0xFFF3E7E3),
         ),
@@ -157,11 +152,5 @@ abstract final class FormTokens {
     'night-out': (ink: Color(0xFF6C5884), tint: Color(0xFFE5E1F0)),
     'party': (ink: Color(0xFF92594F), tint: Color(0xFFF3DFDC)),
     'casual': (ink: Color(0xFF526D54), tint: Color(0xFFDFE9DF)),
-  };
-  static const Map<String, ({Color ink, Color tint})> lookStyles = {
-    'auto': (ink: Color(0xFF526D54), tint: Color(0xFFDFE9DF)),
-    'candid': (ink: Color(0xFF75602F), tint: Color(0xFFEEE5CE)),
-    'street': (ink: Color(0xFF4F6275), tint: Color(0xFFDDE4EC)),
-    'mirror': (ink: Color(0xFF6C5884), tint: Color(0xFFE5E1F0)),
   };
 }

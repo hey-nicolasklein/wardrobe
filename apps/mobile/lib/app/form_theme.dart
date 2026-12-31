@@ -62,11 +62,7 @@ ThemeData formTheme() {
       headlineLarge: FormTokens.display,
       headlineMedium: FormTokens.heading,
       headlineSmall: FormTokens.heading,
-      titleLarge: const TextStyle(
-        fontSize: 17,
-        fontWeight: FontWeight.w600,
-        color: FormTokens.ink,
-      ),
+      titleLarge: FormTokens.title,
       bodyLarge: FormTokens.body.copyWith(fontSize: 16),
       bodyMedium: FormTokens.body,
       bodySmall: FormTokens.small,
@@ -92,13 +88,6 @@ ThemeData formTheme() {
               : FormTokens.green,
         ),
         foregroundColor: const WidgetStatePropertyAll(Colors.white),
-      ),
-    ),
-    elevatedButtonTheme: ElevatedButtonThemeData(
-      style: button.copyWith(
-        backgroundColor: const WidgetStatePropertyAll(FormTokens.green),
-        foregroundColor: const WidgetStatePropertyAll(Colors.white),
-        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
@@ -136,39 +125,6 @@ ThemeData formTheme() {
         fontWeight: FontWeight.w600,
       ),
     ),
-    chipTheme: ChipThemeData(
-      backgroundColor: FormTokens.paper,
-      selectedColor: FormTokens.green,
-      secondarySelectedColor: FormTokens.green,
-      surfaceTintColor: Colors.transparent,
-      elevation: 0,
-      pressElevation: 0,
-      side: const BorderSide(color: FormTokens.line),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(FormTokens.chipRadius),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      labelStyle: WidgetStateTextStyle.resolveWith(
-        (states) => TextStyle(
-          fontSize: 13,
-          color: states.contains(WidgetState.selected)
-              ? Colors.white
-              : FormTokens.ink,
-        ),
-      ),
-      secondaryLabelStyle: const TextStyle(fontSize: 13, color: Colors.white),
-      checkmarkColor: Colors.white,
-    ),
-    cardTheme: CardThemeData(
-      color: Colors.white,
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(FormTokens.panelRadius),
-        side: const BorderSide(color: FormTokens.line),
-      ),
-    ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: FormTokens.paper,
       surfaceTintColor: Colors.transparent,
@@ -201,14 +157,6 @@ ThemeData formTheme() {
     progressIndicatorTheme: const ProgressIndicatorThemeData(
       color: FormTokens.green,
       linearTrackColor: FormTokens.line,
-    ),
-    floatingActionButtonTheme: const FloatingActionButtonThemeData(
-      backgroundColor: FormTokens.green,
-      foregroundColor: Colors.white,
-      elevation: 0,
-      focusElevation: 0,
-      hoverElevation: 0,
-      highlightElevation: 0,
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
       builders: {

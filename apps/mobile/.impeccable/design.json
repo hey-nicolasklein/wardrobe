@@ -214,21 +214,6 @@
           "#F8EBE7"
         ]
       },
-      "coin-gold": {
-        "role": "semantic",
-        "displayName": "Coin Gold",
-        "canonical": "oklch(82.7% 0.094 85.2)",
-        "tonalRamp": [
-          "#1C0300",
-          "#391F00",
-          "#583D00",
-          "#795C12",
-          "#9C7E3A",
-          "#C0A15D",
-          "#E5C581",
-          "#FFEAA5"
-        ]
-      },
       "coin-rim": {
         "role": "semantic",
         "displayName": "Coin Rim",
@@ -323,7 +308,7 @@
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "Page heroes; 36px inside FormHero on tab pages."
+        "purpose": "Page heroes; 36px on tab pages."
       },
       "headline": {
         "displayName": "Headline",
