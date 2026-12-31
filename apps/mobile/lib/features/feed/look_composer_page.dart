@@ -37,7 +37,6 @@ class LookComposerPage extends StatelessWidget {
   const LookComposerPage({
     this.preselectedIds = const [],
     this.tryOn = false,
-    this.occasion,
     this.from,
     super.key,
   });
@@ -45,26 +44,19 @@ class LookComposerPage extends StatelessWidget {
   final List<String> preselectedIds;
   final bool tryOn;
 
-  /// Preselects an occasion, e.g. when started from a feed shelf.
-  final String? occasion;
-
   /// An earlier look whose pieces and settings the composer starts with.
   final Look? from;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
-    create: (context) {
-      final cubit = ComposerCubit(
-        context.read<LookRepository>(),
-        preselectedIds: preselectedIds,
-        defaultQuality: context.read<QualityCubit>().state.feed,
-        defaultStyle: context.read<QualityCubit>().state.lookStyle,
-        tryOn: tryOn,
-        from: from,
-      );
-      if (occasion != null) cubit.setOccasion(occasion);
-      return cubit;
-    },
+    create: (context) => ComposerCubit(
+      context.read<LookRepository>(),
+      preselectedIds: preselectedIds,
+      defaultQuality: context.read<QualityCubit>().state.feed,
+      defaultStyle: context.read<QualityCubit>().state.lookStyle,
+      tryOn: tryOn,
+      from: from,
+    ),
     child: const _ComposerView(),
   );
 }
@@ -1204,9 +1196,6 @@ class _ComposerFooter extends StatelessWidget {
                 ? state.categories
                 : const [],
           );
-    Future<void> propose() => cubit.submit(
-      items: context.read<WardrobeCubit>().state.items ?? [],
-    );
     // Why the action is disabled, so a grey button never goes unexplained.
     // Saving and proposing are free; only a try-on spends credits.
     final blocked = !connected
@@ -1266,7 +1255,9 @@ class _ComposerFooter extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                onPressed: state.submitting ? null : () => unawaited(propose()),
+                onPressed: state.submitting
+                    ? null
+                    : () => unawaited(cubit.submit()),
                 icon: const Icon(Icons.auto_awesome_outlined, size: 18),
                 label: Text(context.tr(LocaleKeys.composerCompleteAction)),
               ),
@@ -1306,7 +1297,7 @@ class _ComposerFooter extends StatelessWidget {
                         (proposalBlocked != null && !saves) ||
                         proposalBlocked == LocaleKeys.createSelectionUnavailable
                     ? null
-                    : () => unawaited(saves ? cubit.save() : propose()),
+                    : () => unawaited(saves ? cubit.save() : cubit.submit()),
                 child: state.submitting
                     ? const SizedBox.square(
                         dimension: 18,

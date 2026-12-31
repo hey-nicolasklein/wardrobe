@@ -12,7 +12,6 @@ import 'package:form_mobile/features/feed/look_stacks.dart';
 import 'package:form_mobile/generated/locale_keys.g.dart';
 import 'package:form_mobile/repository/look_collection_repository.dart';
 import 'package:form_mobile/repository/look_repository.dart';
-import 'package:form_mobile/services/form_api.dart';
 import 'package:form_mobile/widgets/form_components.dart';
 
 const _emojis = [
@@ -119,16 +118,10 @@ class _CollectionSheetState extends State<_CollectionSheet> {
 
   Future<void> _toggle(LookCollection collection) async {
     unawaited(HapticFeedback.selectionClick());
-    try {
-      await context.read<LookCollectionsCubit>().toggle(
-        collection.id,
-        widget.lookId!,
-      );
-    } on FormApiException {
-      if (mounted) {
-        showFormToast(context, context.tr(LocaleKeys.collectionFailed));
-      }
-    }
+    await context.read<LookCollectionsCubit>().toggle(
+      collection.id,
+      widget.lookId!,
+    );
   }
 
   Future<void> _save() async {
@@ -138,31 +131,25 @@ class _CollectionSheetState extends State<_CollectionSheet> {
     setState(() => _busy = true);
     unawaited(HapticFeedback.mediumImpact());
     final cubit = context.read<LookCollectionsCubit>();
-    try {
-      if (mode.collection case final existing?) {
-        await cubit.rename(existing.id, name: name, emoji: _emoji);
-        if (!mounted) return;
-        setState(() => _busy = false);
-        _leaveForm();
-        return;
-      }
-      await cubit.create(name: name, emoji: _emoji, lookId: widget.lookId);
-      if (!mounted) return;
-      showFormToast(
-        context,
-        context.tr(
-          widget.lookId == null
-              ? LocaleKeys.collectionCreated
-              : LocaleKeys.collectionFiled,
-          namedArgs: {'name': '$_emoji $name'},
-        ),
-      );
-      Navigator.of(context).pop();
-    } on FormApiException {
+    if (mode.collection case final existing?) {
+      await cubit.rename(existing.id, name: name, emoji: _emoji);
       if (!mounted) return;
       setState(() => _busy = false);
-      showFormToast(context, context.tr(LocaleKeys.collectionFailed));
+      _leaveForm();
+      return;
     }
+    await cubit.create(name: name, emoji: _emoji, lookId: widget.lookId);
+    if (!mounted) return;
+    showFormToast(
+      context,
+      context.tr(
+        widget.lookId == null
+            ? LocaleKeys.collectionCreated
+            : LocaleKeys.collectionFiled,
+        namedArgs: {'name': '$_emoji $name'},
+      ),
+    );
+    Navigator.of(context).pop();
   }
 
   Future<void> _delete(LookCollection collection) async {
@@ -644,16 +631,9 @@ Future<bool> confirmRemoveCollection(
     confirmLabel: context.tr(LocaleKeys.collectionRemove),
   );
   if (!confirmed || !context.mounted) return false;
-  try {
-    await context.read<LookCollectionsCubit>().remove(collection.id);
-    if (context.mounted) {
-      showFormToast(context, context.tr(LocaleKeys.collectionRemoved));
-    }
-    return true;
-  } on FormApiException {
-    if (context.mounted) {
-      showFormToast(context, context.tr(LocaleKeys.collectionFailed));
-    }
-    return false;
+  await context.read<LookCollectionsCubit>().remove(collection.id);
+  if (context.mounted) {
+    showFormToast(context, context.tr(LocaleKeys.collectionRemoved));
   }
+  return true;
 }

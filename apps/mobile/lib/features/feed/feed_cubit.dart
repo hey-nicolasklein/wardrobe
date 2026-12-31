@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:form_mobile/features/feed/feed_domain.dart';
 import 'package:form_mobile/features/feed/look_commands.dart';
-import 'package:form_mobile/generated/locale_keys.g.dart';
 import 'package:form_mobile/models/look.dart';
 import 'package:form_mobile/models/wardrobe.dart';
 import 'package:form_mobile/repository/character_sheet_repository.dart';
@@ -23,7 +22,6 @@ class FeedState {
     this.hasActiveCharacterReference,
     this.loading = false,
     this.stale = true,
-    this.failure,
     this.online = true,
   });
 
@@ -37,7 +35,6 @@ class FeedState {
   final bool? hasActiveCharacterReference;
   final bool loading;
   final bool stale;
-  final ApiFailure? failure;
   final bool online;
 
   /// Looks shown on their own: combinations and generated looks that are not
@@ -56,16 +53,6 @@ class FeedState {
         record,
   ];
 
-  /// What a look shows on its print: its own image, or its newest finished
-  /// image. Null means the pieces laid out flat.
-  CachedLook? coverOf(CachedLook record) {
-    if (record.look.cardAssetId != null) return record;
-    for (final image in imagesOf(record.look.id)) {
-      if (image.look.isReady && image.look.cardAssetId != null) return image;
-    }
-    return null;
-  }
-
   Set<String> get _baseIds => {
     for (final record in looks ?? const <CachedLook>[])
       if (record.look.isCombination) record.look.id,
@@ -75,13 +62,6 @@ class FeedState {
       look.parentLookId != null &&
       look.isGenerated &&
       _baseIds.contains(look.parentLookId);
-
-  String get failureKey => switch (failure) {
-    ApiFailure.incompatible => LocaleKeys.feedInvalidResponse,
-    ApiFailure.missingSession => LocaleKeys.missingSession,
-    ApiFailure.rejected => LocaleKeys.rejected,
-    ApiFailure.unavailable || null => LocaleKeys.unavailable,
-  };
 
   FeedState copyWith({
     List<CachedLook>? looks,
@@ -94,8 +74,6 @@ class FeedState {
     bool? hasActiveCharacterReference,
     bool? loading,
     bool? stale,
-    ApiFailure? failure,
-    bool clearFailure = false,
     bool? online,
   }) => FeedState(
     looks: looks ?? this.looks,
@@ -109,7 +87,6 @@ class FeedState {
         hasActiveCharacterReference ?? this.hasActiveCharacterReference,
     loading: loading ?? this.loading,
     stale: stale ?? this.stale,
-    failure: clearFailure ? null : (failure ?? this.failure),
     online: online ?? this.online,
   );
 }
@@ -283,7 +260,6 @@ class FeedCubit extends Cubit<FeedState> {
   Future<void> loadCache() async {
     final characters = await characterSheets.cached();
     final looks = await lookRepository.cached();
-    final hasSnapshot = await lookRepository.hasSnapshot();
     final wardrobe = await wardrobeRepository.cached();
     final pendingStarts = await lookRepository.loadLookStarts();
     final liked = await _loadMarks(looks.map((l) => l.look), liked: true);
@@ -291,7 +267,7 @@ class FeedCubit extends Cubit<FeedState> {
     if (isClosed) return;
     emit(
       FeedState(
-        looks: looks.isEmpty && !hasSnapshot ? null : looks,
+        looks: looks,
         itemsById: {for (final item in wardrobe) item.item.id: item.item},
         hasActiveCharacterReference: characters.any((s) => s.isActiveReady),
         pendingStarts: pendingStarts,
@@ -306,22 +282,11 @@ class FeedCubit extends Cubit<FeedState> {
     if (_refreshing || isClosed) return;
     _refreshing = true;
     final availability = _availability;
-    emit(state.copyWith(loading: true, clearFailure: true));
+    emit(state.copyWith(loading: true));
     try {
-      var looks = await lookRepository.refresh();
-      try {
-        await lookRepository.uploadLocalHearts(looks.map((l) => l.look));
-        looks = await lookRepository.cached();
-      } on FormApiException {
-        // Retried on the next refresh; the upload flag is only set on success.
-      }
+      final looks = await lookRepository.refresh();
       final wardrobe = await wardrobeRepository.cached();
-      bool? activeSheet;
-      try {
-        activeSheet = (await characterSheets.activeReady()) != null;
-      } on FormApiException {
-        activeSheet = state.hasActiveCharacterReference;
-      }
+      final activeSheet = (await characterSheets.activeReady()) != null;
       if (availability != _availability || isClosed) return;
       final pendingStarts = await lookRepository.loadLookStarts();
       final liked = await _loadMarks(looks.map((l) => l.look), liked: true);
@@ -339,24 +304,6 @@ class FeedCubit extends Cubit<FeedState> {
           stale: false,
         ),
       );
-    } on FormApiException catch (error) {
-      if (availability != _availability || isClosed) return;
-      if (error.failure == ApiFailure.unavailable) {
-        await _reloadLocal();
-        emit(state.copyWith(loading: false, stale: true, online: false));
-      } else if (error.failure == ApiFailure.incompatible) {
-        await _reloadLocal();
-        emit(
-          state.copyWith(
-            loading: false,
-            stale: false,
-            online: true,
-            failure: error.failure,
-          ),
-        );
-      } else {
-        emit(state.copyWith(loading: false, failure: error.failure));
-      }
     } finally {
       _refreshing = false;
     }
