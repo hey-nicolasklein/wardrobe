@@ -21,7 +21,6 @@ enum FormIconName {
   bookmarkFilled('bookmark-filled'),
   more('more'),
   person('person'),
-  photo('photo'),
   close('close');
 
   const FormIconName(this.file);

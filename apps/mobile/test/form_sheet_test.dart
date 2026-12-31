@@ -23,7 +23,6 @@ void main() {
             body: TextButton(
               onPressed: () => showFormSheet<void>(
                 context: context,
-                enableDrag: false,
                 builder: (_) => ValueListenableBuilder(
                   valueListenable: step,
                   builder: (_, value, _) => switch (value) {

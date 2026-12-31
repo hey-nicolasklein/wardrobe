@@ -18,13 +18,11 @@ export 'package:form_mobile/widgets/form_empty_scene.dart' show FormEmptyScene;
 class FormPageHeader extends StatelessWidget implements PreferredSizeWidget {
   const FormPageHeader({
     required this.title,
-    this.action,
     this.subtitle,
     this.wordmark = false,
     super.key,
   });
   final String title;
-  final Widget? action;
   final String? subtitle;
   final bool wordmark;
 
@@ -52,13 +50,6 @@ class FormPageHeader extends StatelessWidget implements PreferredSizeWidget {
             if (subtitle != null) Text(subtitle!, style: FormTokens.small),
           ],
         ),
-        actions: [
-          if (action != null)
-            Padding(
-              padding: const EdgeInsets.only(right: FormTokens.gutter),
-              child: action,
-            ),
-        ],
       ),
     ],
   );
@@ -177,7 +168,6 @@ class _ScrollAwareBlurState extends State<_ScrollAwareBlur> {
               ),
             )
           : _ScrollEdgeBlur(
-              fadeCurve: Curves.linear,
               strength: _visibility,
               tinted: widget.tinted,
             ),
@@ -185,21 +175,17 @@ class _ScrollAwareBlurState extends State<_ScrollAwareBlur> {
   );
 }
 
-/// FORM wordmark row at the top of a tab's scroll content, with an optional
-/// trailing [action].
+/// FORM wordmark row at the top of a tab's scroll content.
 class FormWordmark extends StatelessWidget {
-  const FormWordmark({required this.title, this.action, super.key});
+  const FormWordmark({required this.title, super.key});
   final String title;
-  final Widget? action;
 
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 56,
-    child: Row(
-      children: [
-        Expanded(child: Text(title, style: FormTokens.wordmark)),
-        ?action,
-      ],
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Text(title, style: FormTokens.wordmark),
     ),
   );
 }
@@ -209,12 +195,7 @@ class FormWordmark extends StatelessWidget {
 /// nothing at the bottom edge. It only shows when the scaffold uses
 /// `extendBodyBehindAppBar`.
 class _ScrollEdgeBlur extends StatelessWidget {
-  const _ScrollEdgeBlur({
-    this.fadeCurve = Curves.easeInSine,
-    this.strength = 1,
-    this.tinted = true,
-  });
-  final Curve fadeCurve;
+  const _ScrollEdgeBlur({required this.strength, required this.tinted});
   final bool tinted;
 
   /// 0 to 1, scales both blur and tint.
@@ -224,7 +205,7 @@ class _ScrollEdgeBlur extends StatelessWidget {
   Widget build(BuildContext context) => Inspire.backdropBlur(
     config: InspireBlurConfig.topToBottom(
       sigma: 12 * strength,
-      fadeCurve: fadeCurve,
+      fadeCurve: Curves.linear,
     ),
     child: tinted
         ? Inspire.tint.topToBottom(
@@ -235,67 +216,16 @@ class _ScrollEdgeBlur extends StatelessWidget {
   );
 }
 
-/// Page intro shared by the feed and wardrobe tabs, matching the PWA's
-/// `.hero`: eyebrow, serif headline and summary, with an optional round add
-/// button aligned to the bottom edge.
-class FormHero extends StatelessWidget {
-  const FormHero({
-    required this.eyebrow,
-    required this.title,
-    required this.body,
-    this.addLabel,
-    this.onAdd,
-    super.key,
-  });
-  final String eyebrow;
-  final String title;
-  final String body;
-  final String? addLabel;
-  final VoidCallback? onAdd;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 25),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(eyebrow, style: FormTokens.eyebrow),
-              const SizedBox(height: 6),
-              Text(title, style: FormTokens.display.copyWith(fontSize: 36)),
-              const SizedBox(height: 6),
-              Text(
-                body,
-                style: FormTokens.body.copyWith(color: FormTokens.muted),
-              ),
-            ],
-          ),
-        ),
-        if (onAdd != null) ...[
-          const SizedBox(width: 15),
-          FormAddButton(label: addLabel ?? '', onPressed: onAdd!),
-        ],
-      ],
-    ),
-  );
-}
-
 /// Round green add button. While held it sinks and dims, then springs back,
-/// in place of a ripple. [floating] lifts it with a shadow for use above
-/// content.
+/// in place of a ripple.
 class FormAddButton extends StatefulWidget {
   const FormAddButton({
     required this.label,
     required this.onPressed,
-    this.floating = false,
     super.key,
   });
   final String label;
   final VoidCallback onPressed;
-  final bool floating;
 
   @override
   State<FormAddButton> createState() => _FormAddButtonState();
@@ -332,24 +262,14 @@ class _FormAddButtonState extends State<FormAddButton> {
           duration: _pressed
               ? const Duration(milliseconds: 90)
               : FormTokens.quick,
-          child: DecoratedBox(
+          child: const DecoratedBox(
             decoration: BoxDecoration(
               color: FormTokens.green,
               shape: BoxShape.circle,
-              boxShadow: widget.floating
-                  ? const [
-                      // The lifted panel shadow from DESIGN.md.
-                      BoxShadow(
-                        color: Color(0x141D281C),
-                        blurRadius: 18,
-                        offset: Offset(0, 6),
-                      ),
-                    ]
-                  : null,
             ),
             child: SizedBox.square(
-              dimension: widget.floating ? 54 : 48,
-              child: const Icon(Icons.add, color: Colors.white),
+              dimension: 48,
+              child: Icon(Icons.add, color: Colors.white),
             ),
           ),
         ),
@@ -1067,10 +987,8 @@ class _FormSheetDraggableWrapperState
 Future<T?> showFormSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
-  bool enableDrag = true,
 }) => showModalBottomSheet<T>(
   context: context,
-  enableDrag: enableDrag,
   isScrollControlled: true,
   useSafeArea: true,
   showDragHandle: true,
@@ -1310,85 +1228,6 @@ class FormPill extends StatelessWidget {
   );
 }
 
-/// A labelled on/off row with the PWA's `.state-toggle` switch.
-class FormToggleRow extends StatelessWidget {
-  const FormToggleRow({
-    required this.title,
-    required this.value,
-    required this.onChanged,
-    this.subtitle,
-    super.key,
-  });
-  final String title;
-  final String? subtitle;
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    toggled: value,
-    enabled: onChanged != null,
-    child: InkWell(
-      onTap: onChanged == null ? null : () => onChanged!(!value),
-      child: Opacity(
-        opacity: onChanged == null ? 0.55 : 1,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: FormTokens.ink,
-                      ),
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        subtitle!,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          height: 16 / 11,
-                          color: FormTokens.muted,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              AnimatedContainer(
-                duration: FormTokens.quick,
-                width: 40,
-                height: 24,
-                padding: const EdgeInsets.all(3),
-                alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-                decoration: BoxDecoration(
-                  color: value ? FormTokens.green : FormTokens.toggleOff,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    shape: BoxShape.circle,
-                  ),
-                  child: SizedBox(width: 18, height: 18),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /// Short feedback after an action, styled like the PWA's `#toast`.
 /// [onAction] adds a trailing [action] button, e.g. a way to the thing the
 /// message is about.
@@ -1397,14 +1236,12 @@ void showFormToast(
   String message, {
   String? action,
   VoidCallback? onAction,
-  Duration duration = const Duration(seconds: 4),
 }) {
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
         content: Text(message, style: const TextStyle(fontSize: 14)),
-        duration: duration,
         // Toasts with an undo action would otherwise stay until tapped,
         // outliving the undo window they offer.
         persist: false,
@@ -1422,64 +1259,6 @@ void showFormToast(
         ),
       ),
     );
-}
-
-class FormRadioChoices extends StatelessWidget {
-  const FormRadioChoices({
-    required this.options,
-    required this.selected,
-    required this.onSelected,
-    super.key,
-  });
-  final Map<String, String> options;
-  final String selected;
-  final ValueChanged<String>? onSelected;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(3),
-    decoration: BoxDecoration(
-      color: FormTokens.field,
-      borderRadius: BorderRadius.circular(FormTokens.inputRadius),
-    ),
-    child: Row(
-      children: [
-        for (final option in options.entries)
-          Expanded(
-            child: Semantics(
-              checked: option.key == selected,
-              inMutuallyExclusiveGroup: true,
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(44, 42),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 7,
-                  ),
-                  backgroundColor: option.key == selected
-                      ? Colors.white
-                      : Colors.transparent,
-                  foregroundColor: option.key == selected
-                      ? FormTokens.green
-                      : FormTokens.muted,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(9),
-                  ),
-                  textStyle: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                onPressed: onSelected == null
-                    ? null
-                    : () => onSelected!(option.key),
-                child: Text(option.value, textAlign: TextAlign.center),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 }
 
 /// Owning/wanting switch: a green thumb slides between the two icons and the
@@ -1878,12 +1657,8 @@ class FormCropViewport extends StatelessWidget {
 
 /// Dashed rounded outline, painted as a `foregroundPainter` over a card.
 class FormDashedBorder extends CustomPainter {
-  const FormDashedBorder({
-    this.color = FormTokens.line,
-    this.radius = FormTokens.cardRadius,
-  });
+  const FormDashedBorder({this.color = FormTokens.line});
   final Color color;
-  final double radius;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1891,7 +1666,7 @@ class FormDashedBorder extends CustomPainter {
       ..addRRect(
         RRect.fromRectAndRadius(
           (Offset.zero & size).deflate(0.5),
-          Radius.circular(radius),
+          const Radius.circular(FormTokens.cardRadius),
         ),
       );
     final paint = Paint()
@@ -1906,7 +1681,7 @@ class FormDashedBorder extends CustomPainter {
 
   @override
   bool shouldRepaint(FormDashedBorder oldDelegate) =>
-      color != oldDelegate.color || radius != oldDelegate.radius;
+      color != oldDelegate.color;
 }
 
 /// Fades and lifts [child] into place once, after [delay].
