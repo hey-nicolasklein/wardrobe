@@ -94,7 +94,6 @@ function colorDistance(
 
 export type ChromaRemovalResult = {
   transparentPng: Buffer;
-  resolvedChromaKey: string;
 };
 
 export async function removeValidatedChromaBackground(
@@ -249,8 +248,5 @@ export async function removeValidatedChromaBackground(
   })
     .png()
     .toBuffer();
-  const resolvedChromaKey = `#${key
-    .map((channel) => channel.toString(16).padStart(2, '0'))
-    .join('')}`;
-  return { transparentPng, resolvedChromaKey };
+  return { transparentPng };
 }

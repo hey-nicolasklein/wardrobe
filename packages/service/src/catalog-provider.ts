@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  detectionCategorySchema,
   garmentDetectionSchema,
   type GarmentDetection,
   type GenerationQuality,
@@ -153,6 +154,8 @@ export interface CatalogProvider {
   }): Promise<GenerationProviderResult>;
 }
 
+type ProviderInput<K extends keyof CatalogProvider> = Parameters<CatalogProvider[K]>[0];
+
 const detectionBoxSchema = z.object({
   top: z.number(),
   left: z.number(),
@@ -167,20 +170,7 @@ const detectionOutputSchema = z
       z
         .object({
           name: z.string(),
-          category: z.enum([
-            'top',
-            'jacket',
-            'coat',
-            'pants',
-            'skirt',
-            'dress',
-            'shoes',
-            'bag',
-            'hat',
-            'scarf',
-            'accessory',
-            'unsupported',
-          ]),
+          category: detectionCategorySchema,
           colors: z.array(z.string()),
           boundingBox: detectionBoxSchema,
         })
@@ -213,20 +203,7 @@ function detectionJsonSchema() {
             name: { type: 'string' },
             category: {
               type: 'string',
-              enum: [
-                'top',
-                'jacket',
-                'coat',
-                'pants',
-                'skirt',
-                'dress',
-                'shoes',
-                'bag',
-                'hat',
-                'scarf',
-                'accessory',
-                'unsupported',
-              ],
+              enum: detectionCategorySchema.options,
             },
             colors: {
               type: 'array',
@@ -394,11 +371,7 @@ export class OpenAICatalogProvider implements CatalogProvider {
     private readonly baseUrl = 'https://api.openai.com/v1',
   ) {}
 
-  async detect(input: {
-    jpegBytes: Uint8Array;
-    model: string;
-    signal?: AbortSignal;
-  }): Promise<DetectionProviderResult> {
+  async detect(input: ProviderInput<'detect'>): Promise<DetectionProviderResult> {
     let preparedImage: Buffer;
     try {
       // Keep the image below the high-detail patch ceiling ourselves. The
@@ -533,17 +506,7 @@ export class OpenAICatalogProvider implements CatalogProvider {
     };
   }
 
-  async generate(input: {
-    referenceJpeg: Uint8Array;
-    previousShelfImage?: Uint8Array;
-    feedback?: string | null;
-    metadata: ItemMetadata;
-    model: string;
-    quality: GenerationQuality;
-    size: '816x816';
-    promptVersion: string;
-    signal?: AbortSignal;
-  }): Promise<GenerationProviderResult> {
+  async generate(input: ProviderInput<'generate'>): Promise<GenerationProviderResult> {
     if (!['laid-flat-v4', 'laid-flat-v5', shelfImagePromptVersion].includes(input.promptVersion)) {
       throw new CatalogProviderError('validation', 'Unknown Shelf Image prompt version.', false);
     }
@@ -615,22 +578,7 @@ export class OpenAICatalogProvider implements CatalogProvider {
     };
   }
 
-  async planLook(input: {
-    // Traits, see classifyTraits. Missing when the piece could not be tagged yet.
-    candidates: Array<{ id: string; metadata: ItemMetadata } & Partial<Omit<ItemTraits, 'brand'>>>;
-    recent: Array<{ itemIds: string[]; concept: LookConcept | null }>;
-    // Proposals shown alongside this one. The plan must clearly differ from each.
-    siblings?: Array<{ itemIds: string[]; concept: LookConcept | null }>;
-    // A piece the outfit is built around, chosen by the service for rotation.
-    anchorItemId?: string;
-    exactItemIds: string[];
-    categories: string[];
-    occasion?: string | null;
-    style?: LookStyle;
-    shots?: Array<{ id: string; description: string }>;
-    model: string;
-    signal?: AbortSignal;
-  }): Promise<LookPlanResult> {
+  async planLook(input: ProviderInput<'planLook'>): Promise<LookPlanResult> {
     const shotIds = (input.shots ?? []).map(({ id }) => id);
     const schema = {
       type: 'object',
@@ -741,11 +689,7 @@ export class OpenAICatalogProvider implements CatalogProvider {
     }
   }
 
-  async classifyTraits(input: {
-    items: Array<{ id: string; metadata: ItemMetadata; png: Uint8Array }>;
-    model: string;
-    signal?: AbortSignal;
-  }): Promise<Map<string, ItemTraits>> {
+  async classifyTraits(input: ProviderInput<'classifyTraits'>): Promise<Map<string, ItemTraits>> {
     if (!input.items.length) return new Map();
     let response: Response;
     try {
@@ -833,16 +777,7 @@ export class OpenAICatalogProvider implements CatalogProvider {
     return new Map(parsed.data.items.map(({ id, ...traits }) => [id, traits]));
   }
 
-  async generateComposite(input: {
-    references: Uint8Array[];
-    prompt: string;
-    model: string;
-    quality: GenerationQuality;
-    size: '864x1536' | '1024x1280' | '768x960';
-    // `low` only for edits of the user's own photos, see tryOnPrompt.
-    moderation?: 'auto' | 'low';
-    signal?: AbortSignal;
-  }): Promise<GenerationProviderResult> {
+  async generateComposite(input: ProviderInput<'generateComposite'>): Promise<GenerationProviderResult> {
     const form = new FormData();
     form.set('model', input.model);
     input.references.forEach((bytes, index) => {
