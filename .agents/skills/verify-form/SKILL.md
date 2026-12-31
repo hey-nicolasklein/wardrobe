@@ -42,8 +42,8 @@ stack.sh doctor
 pieces from the onboarding catalog images, plus 2 on the wishlist, and starts the API. It is
 ready when it prints `Ready: API on :4144`. `app` creates the `FORM Verify` sim if needed and
 pushes the real example photos from `.example-photos/` into its Photos library once. If the
-folder is empty, run `scripts/sim-example-photos.sh pull` first (see the `sim-example-photos`
-skill). Rebuild with `app` after every mobile code change you want to verify.
+folder is empty, ask the user for photos first (see the `sim-example-photos` skill). Rebuild
+with `app` after every mobile code change you want to verify.
 
 ## Doctor
 
