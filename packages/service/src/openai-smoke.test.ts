@@ -49,6 +49,6 @@ test('live OpenAI detection and image edit endpoints accept the production contr
   assert.ok(generated.usage.textInputTokens >= 0);
   assert.ok(generated.usage.imageInputTokens > 0);
   assert.ok(generated.usage.outputTokens > 0);
-  const processed = await removeValidatedChromaBackground(generated.pngBytes);
-  assert.match(processed.resolvedChromaKey, /^#[0-9a-f]{6}$/);
+  // Throws when the background cannot be keyed.
+  await removeValidatedChromaBackground(generated.pngBytes);
 });

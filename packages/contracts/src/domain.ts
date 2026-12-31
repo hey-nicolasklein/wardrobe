@@ -81,81 +81,6 @@ export const garmentDetectionSchema = z
   })
   .strict();
 
-export const detectionProposalSchema = garmentDetectionSchema
-  .extend({
-    sourcePhotoId: opaqueIdSchema,
-    createdAt: timestampSchema,
-  })
-  .strict();
-
-export const detectionAttemptSchema = z
-  .object({
-    id: opaqueIdSchema,
-    sourcePhotoId: opaqueIdSchema,
-    state: z.enum(['queued', 'processing', 'succeeded', 'failed']),
-    model: z.string().min(1).max(64),
-    providerRequestId: z.string().min(1).max(255).nullable(),
-    costMicrounits: z.number().int().nonnegative().nullable(),
-    usage: z
-      .object({
-        inputTokens: z.number().int().nonnegative(),
-        cachedInputTokens: z.number().int().nonnegative(),
-        cacheWriteInputTokens: z.number().int().nonnegative(),
-        outputTokens: z.number().int().nonnegative(),
-        reasoningTokens: z.number().int().nonnegative(),
-        serviceTier: z.string().min(1).max(64),
-      })
-      .strict()
-      .nullable(),
-    costBreakdown: z
-      .object({
-        inputMicrounits: z.number().int().nonnegative(),
-        cachedInputMicrounits: z.number().int().nonnegative(),
-        cacheWriteInputMicrounits: z.number().int().nonnegative(),
-        outputMicrounits: z.number().int().nonnegative(),
-        totalMicrounits: z.number().int().nonnegative(),
-        pricingEffectiveDate: z.iso.date(),
-      })
-      .strict()
-      .nullable(),
-    failureCategory: z.string().min(1).max(80).nullable(),
-    // Broad box around the person or main subject, for framing the photo.
-    subjectBox: normalizedBoundingBoxSchema.nullable(),
-    createdAt: timestampSchema,
-    finishedAt: timestampSchema.nullable(),
-  })
-  .strict();
-
-export const assetPurposeSchema = z.enum([
-  'source-photo',
-  'generation-reference',
-  'shelf-image-keyed',
-  'shelf-image-transparent',
-  'fixture',
-  'character-sheet',
-  'look',
-]);
-
-export const privateAssetSchema = z
-  .object({
-    id: opaqueIdSchema,
-    purpose: assetPurposeSchema,
-    contentType: z.string().min(1).max(128),
-    byteSize: z.number().int().nonnegative(),
-    pixelWidth: z.number().int().positive().nullable(),
-    pixelHeight: z.number().int().positive().nullable(),
-    createdAt: timestampSchema,
-  })
-  .strict();
-
-export const sourcePhotoSchema = z
-  .object({
-    id: opaqueIdSchema,
-    assetId: opaqueIdSchema,
-    createdAt: timestampSchema,
-  })
-  .strict();
-
 export const generationQualitySchema = z.enum(['low', 'medium', 'high']);
 export const generationSizeSchema = z.literal('816x816');
 export const generationStateSchema = z.enum([
@@ -166,63 +91,6 @@ export const generationStateSchema = z.enum([
   'rejected',
   'failed',
 ]);
-
-export const generationAttemptSchema = z
-  .object({
-    id: opaqueIdSchema,
-    wardrobeItemId: opaqueIdSchema,
-    sourcePhotoId: opaqueIdSchema,
-    detectionProposalId: opaqueIdSchema.nullable(),
-    state: generationStateSchema,
-    reviewedMetadata: itemMetadataSchema,
-    model: z.string().min(1).max(64),
-    quality: generationQualitySchema,
-    size: generationSizeSchema,
-    promptVersion: z.string().min(1).max(64),
-    parentShelfImageVersionId: opaqueIdSchema.nullable(),
-    feedback: z.string().min(1).max(1_000).nullable(),
-    keyedAssetId: opaqueIdSchema.nullable(),
-    transparentAssetId: opaqueIdSchema.nullable(),
-    providerRequestId: z.string().min(1).max(255).nullable(),
-    costMicrounits: z.number().int().nonnegative().nullable(),
-    usage: z
-      .object({
-        textInputTokens: z.number().int().nonnegative(),
-        imageInputTokens: z.number().int().nonnegative(),
-        outputTokens: z.number().int().nonnegative(),
-        serviceTier: z.string().min(1).max(64),
-      })
-      .strict()
-      .nullable(),
-    costBreakdown: z
-      .object({
-        textInputMicrounits: z.number().int().nonnegative(),
-        imageInputMicrounits: z.number().int().nonnegative(),
-        imageOutputMicrounits: z.number().int().nonnegative(),
-        totalMicrounits: z.number().int().nonnegative(),
-        pricingEffectiveDate: z.iso.date(),
-      })
-      .strict()
-      .nullable(),
-    failureCategory: z.string().min(1).max(80).nullable(),
-    createdAt: timestampSchema,
-    finishedAt: timestampSchema.nullable(),
-  })
-  .strict();
-
-export const shelfImageVersionSchema = z
-  .object({
-    id: opaqueIdSchema,
-    wardrobeItemId: opaqueIdSchema,
-    generationAttemptId: opaqueIdSchema,
-    keyedAssetId: opaqueIdSchema,
-    transparentAssetId: opaqueIdSchema,
-    quality: generationQualitySchema,
-    size: generationSizeSchema,
-    promptVersion: z.string().min(1).max(64),
-    keptAt: timestampSchema,
-  })
-  .strict();
 
 export const wardrobeItemSchema = z
   .object({
@@ -239,27 +107,6 @@ export const wardrobeItemSchema = z
   })
   .strict();
 
-export const characterSheetStateSchema = z.enum(['queued', 'processing', 'ready', 'failed']);
-export const characterSheetSchema = z
-  .object({
-    id: opaqueIdSchema,
-    state: characterSheetStateSchema,
-    referenceAssetIds: z.array(opaqueIdSchema).min(1).max(4),
-    note: z.string().trim().max(1_000).nullable(),
-    assetId: opaqueIdSchema.nullable(),
-    active: z.boolean(),
-    model: z.string().min(1).max(64),
-    quality: z.literal('high'),
-    size: z.literal('864x1536'),
-    providerRequestId: z.string().min(1).max(255).nullable(),
-    costMicrounits: z.number().int().nonnegative().nullable(),
-    failureCategory: z.string().min(1).max(80).nullable(),
-    createdAt: timestampSchema,
-    finishedAt: timestampSchema.nullable(),
-  })
-  .strict();
-
-export const lookStateSchema = z.enum(['queued', 'planning', 'proposed', 'generating', 'ready', 'failed']);
 export const lookConceptSchema = z
   .object({
     activity: z.string().trim().min(1).max(300),
@@ -279,16 +126,6 @@ export const lookStyleSchema = z.enum(['candid', 'street', 'mirror']);
 export const lookCompletionSchema = z.enum(['wardrobe', 'model', 'selected']);
 export const lookSizeSchema = z.enum(['1024x1280', '768x960']);
 export const lookOccasionSchema = z.enum(['night-out', 'party', 'business', 'casual']);
-// How an inspiration look was requested, so a client can reopen the composer
-// with the same choices. Try-ons carry baseAssetId instead.
-export const lookSettingsSchema = z
-  .object({
-    occasion: lookOccasionSchema.nullable(),
-    style: lookStyleSchema,
-    completion: lookCompletionSchema,
-    categories: z.array(supportedCategorySchema),
-  })
-  .strict();
 // Why a proposal was suggested, as facts the client words itself.
 export const lookReasonSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.enum(['new-piece', 'never-styled', 'rarely-styled']), itemId: opaqueIdSchema }).strict(),
@@ -296,40 +133,6 @@ export const lookReasonSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('occasion'), occasion: lookOccasionSchema }).strict(),
   z.object({ kind: z.literal('fresh') }).strict(),
 ]);
-// What a look is made of. Every look is a combination of pieces; `try-on` and
-// `inspiration` add an AI image.
-export const lookKindSchema = z.enum(['combination', 'inspiration', 'try-on']);
-export const lookSchema = z
-  .object({
-    id: opaqueIdSchema,
-    kind: lookKindSchema,
-    state: lookStateSchema,
-    assetId: opaqueIdSchema.nullable(),
-    // A smaller WebP of the asset for the feed. Null until the look is ready.
-    feedAssetId: opaqueIdSchema.nullable(),
-    wardrobeItemIds: z.array(opaqueIdSchema),
-    // Only inspirations are made from a character sheet.
-    characterSheetId: opaqueIdSchema.nullable(),
-    // For combinations, the AI images made of them point back here.
-    parentLookId: opaqueIdSchema.nullable(),
-    // Set for try-on looks: the user's own photo the garments were put on.
-    baseAssetId: opaqueIdSchema.nullable(),
-    liked: z.boolean(),
-    concept: lookConceptSchema.nullable(),
-    // Null for try-ons and for looks whose request settings are unknown.
-    settings: lookSettingsSchema.nullable(),
-    model: z.string().min(1).max(64),
-    quality: generationQualitySchema,
-    size: lookSizeSchema,
-    providerRequestId: z.string().min(1).max(255).nullable(),
-    costMicrounits: z.number().int().nonnegative().nullable(),
-    failureCategory: z.string().min(1).max(80).nullable(),
-    createdAt: timestampSchema,
-    finishedAt: timestampSchema.nullable(),
-    // Only on proposals, see LookReason.
-    reasons: z.array(lookReasonSchema).optional(),
-  })
-  .strict();
 
 export const generationCostSummarySchema = z
   .object({
@@ -347,23 +150,12 @@ export const generationCostSummarySchema = z
 export type ItemState = z.infer<typeof itemStateSchema>;
 export type ItemStatus = z.infer<typeof itemStatusSchema>;
 export type SupportedCategory = z.infer<typeof supportedCategorySchema>;
-export type DetectionCategory = z.infer<typeof detectionCategorySchema>;
 export type ItemMetadata = z.infer<typeof itemMetadataSchema>;
 export type NormalizedBoundingBox = z.infer<typeof normalizedBoundingBoxSchema>;
 export type GarmentDetection = z.infer<typeof garmentDetectionSchema>;
-export type DetectionProposal = z.infer<typeof detectionProposalSchema>;
-export type DetectionAttempt = z.infer<typeof detectionAttemptSchema>;
-export type PrivateAsset = z.infer<typeof privateAssetSchema>;
-export type SourcePhoto = z.infer<typeof sourcePhotoSchema>;
 export type GenerationQuality = z.infer<typeof generationQualitySchema>;
-export type GenerationAttempt = z.infer<typeof generationAttemptSchema>;
-export type ShelfImageVersion = z.infer<typeof shelfImageVersionSchema>;
 export type WardrobeItem = z.infer<typeof wardrobeItemSchema>;
-export type CharacterSheet = z.infer<typeof characterSheetSchema>;
-export type Look = z.infer<typeof lookSchema>;
-export type LookKind = z.infer<typeof lookKindSchema>;
 export type LookConcept = z.infer<typeof lookConceptSchema>;
 export type LookReason = z.infer<typeof lookReasonSchema>;
 export type LookOccasion = z.infer<typeof lookOccasionSchema>;
 export type LookStyle = z.infer<typeof lookStyleSchema>;
-export type LookCompletion = z.infer<typeof lookCompletionSchema>;
