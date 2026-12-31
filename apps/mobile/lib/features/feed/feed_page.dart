@@ -31,26 +31,23 @@ import 'package:form_mobile/repository/look_repository.dart';
 import 'package:form_mobile/repository/wardrobe_repository.dart';
 import 'package:form_mobile/services/form_api.dart';
 import 'package:form_mobile/services/look_output_service.dart';
-import 'package:form_mobile/utils/idempotency_key.dart';
 import 'package:form_mobile/widgets/cached_media.dart';
 import 'package:form_mobile/widgets/catalog_images_preparation.dart';
 import 'package:form_mobile/widgets/form_components.dart';
 import 'package:go_router/go_router.dart';
 
-/// Opens the look composer. [itemIds] preselects pieces; [tryOn] starts in
-/// try-on mode and [occasion] preselects an occasion. [from] starts with an
-/// earlier look's pieces and settings instead.
+/// Opens the look composer. [itemIds] preselects pieces and [tryOn] starts in
+/// try-on mode. [from] starts with an earlier look's pieces and settings
+/// instead.
 void openLookComposer(
   BuildContext context, {
   List<String> itemIds = const [],
   bool tryOn = false,
-  String? occasion,
   Look? from,
 }) {
   final query = [
     ...itemIds.map((id) => 'item=${Uri.encodeComponent(id)}'),
     if (tryOn) 'mode=try-on',
-    if (occasion != null) 'occasion=${Uri.encodeComponent(occasion)}',
   ].join('&');
   unawaited(
     context.push(
@@ -88,7 +85,6 @@ class FeedPage extends StatelessWidget {
       // an empty feed.
       final loading =
           state.online &&
-          state.failure == null &&
           (state.looks == null ||
               (empty && wardrobe.items == null && wardrobe.failure == null));
       final unavailable =
@@ -142,14 +138,6 @@ class FeedPage extends StatelessWidget {
                           text: context.tr(LocaleKeys.feedStale),
                         ),
                       ),
-                    if (state.failure != null && !unavailable)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: FormNotice(
-                          text: context.tr(state.failureKey),
-                          error: true,
-                        ),
-                      ),
                   ],
                 ),
               ),
@@ -174,7 +162,7 @@ class FeedPage extends StatelessWidget {
                   child: FormNotice(
                     text: context.tr(
                       state.looks == null
-                          ? state.failureKey
+                          ? LocaleKeys.unavailable
                           : wardrobe.failureKey,
                     ),
                   ),
@@ -482,8 +470,6 @@ class FeedPage extends StatelessWidget {
         CupertinoPageRoute<void>(
           builder: (_) => _LooksOverviewPage(
             scope: scope,
-            looksOf: _scopedLooks,
-            titleOf: _stackTitle,
             onOpen: (context, filter, index) => _openStack(
               context,
               scope,
@@ -545,8 +531,6 @@ class FeedPage extends StatelessWidget {
             stack: stack,
             filter: filter,
             initialIndex: initialIndex,
-            looksOf: _scopedLooks,
-            titleOf: _stackTitle,
             cardBuilder: _lookCard,
           ),
           transitionsBuilder: (_, animation, _, child) {
@@ -673,7 +657,7 @@ class FeedPage extends StatelessWidget {
       BuildContext sheetContext, {
       required String title,
       required String body,
-      required LookCommand Function(String idempotencyKey) command,
+      required LookCommand Function() command,
     }) {
       Navigator.pop(sheetContext);
       unawaited(
@@ -729,13 +713,12 @@ class FeedPage extends StatelessWidget {
                       sheetContext,
                       title: context.tr(LocaleKeys.tryOnAgain),
                       body: context.tr(LocaleKeys.tryOnAgainBody),
-                      command: (key) => LookCommand.create(
+                      command: () => LookCommand.create(
                         exactItemIds: look.wardrobeItemIds,
                         categories: const [],
                         occasion: null,
                         baseAssetId: look.baseAssetId,
                         quality: look.quality,
-                        idempotencyKey: key,
                       ),
                     ),
                   ),
@@ -748,12 +731,11 @@ class FeedPage extends StatelessWidget {
                       sheetContext,
                       title: context.tr(LocaleKeys.lookVary),
                       body: context.tr(LocaleKeys.lookVaryBody),
-                      command: (key) => LookCommand.create(
+                      command: () => LookCommand.create(
                         exactItemIds: const [],
                         categories: const [],
                         occasion: null,
                         parentLookId: look.id,
-                        idempotencyKey: key,
                       ),
                     ),
                   ),
@@ -766,14 +748,13 @@ class FeedPage extends StatelessWidget {
                       sheetContext,
                       title: context.tr(LocaleKeys.lookReshoot),
                       body: context.tr(LocaleKeys.lookReshootBody),
-                      command: (key) => LookCommand.create(
+                      command: () => LookCommand.create(
                         exactItemIds: const [],
                         categories: const [],
                         occasion: null,
                         parentLookId: look.id,
                         reshoot: true,
                         quality: look.quality,
-                        idempotencyKey: key,
                       ),
                     ),
                   ),
@@ -972,33 +953,30 @@ class FeedPage extends StatelessWidget {
         selected: selected,
         onSelected: (value) => setSheetState(() => selected = value),
       ),
-      command: (key) => LookCommand.create(
+      command: () => LookCommand.create(
         exactItemIds: const [],
         categories: const [],
         occasion: null,
         parentLookId: look.id,
         preserveComposition: true,
         quality: selected,
-        idempotencyKey: key,
       ),
     );
   }
 
   /// Confirms a paid generation based on [look]: what happens, what it costs
   /// and what is left afterwards. [options] sits between the explanation and
-  /// the cost, e.g. a quality choice. The sheet passes one idempotency key to
-  /// [command], so a retried confirm cannot charge twice.
+  /// the cost, e.g. a quality choice.
   Future<void> _confirmPaidLook(
     BuildContext context,
     Look look, {
     required String title,
     required String body,
-    required LookCommand Function(String idempotencyKey) command,
+    required LookCommand Function() command,
     Widget Function(StateSetter setSheetState)? options,
   }) async {
     final credits = context.read<CreditsCubit>();
     unawaited(credits.refresh());
-    final key = newIdempotencyKey();
     await showFormSheet<void>(
       context: context,
       builder: (sheetContext) => StatefulBuilder(
@@ -1057,7 +1035,7 @@ class FeedPage extends StatelessWidget {
                                   runFeedAction(
                                     context,
                                     () => context.read<FeedCubit>().createLook(
-                                      command(key),
+                                      command(),
                                       look.wardrobeItemIds,
                                     ),
                                     success: context.tr(
@@ -1405,8 +1383,6 @@ class _StackPage extends StatefulWidget {
   const _StackPage({
     required this.stack,
     required this.filter,
-    required this.looksOf,
-    required this.titleOf,
     required this.cardBuilder,
     this.initialIndex = 0,
   });
@@ -1416,14 +1392,6 @@ class _StackPage extends StatefulWidget {
   /// The general filter applied within [stack], see [_IdeaCollection].
   final LookStack filter;
   final int initialIndex;
-  final List<CachedLook> Function(
-    FeedState,
-    LookStack,
-    LookStack,
-    List<LookCollection>,
-  )
-  looksOf;
-  final String Function(BuildContext, FeedState, LookStack) titleOf;
   final Widget Function(BuildContext, FeedState, CachedLook, LookStack)
   cardBuilder;
 
@@ -1440,7 +1408,7 @@ class _StackPageState extends State<_StackPage> {
   @override
   Widget build(BuildContext context) => BlocBuilder<FeedCubit, FeedState>(
     builder: (context, state) {
-      final looks = widget.looksOf(
+      final looks = FeedPage._scopedLooks(
         state,
         widget.stack,
         widget.filter,
@@ -1510,7 +1478,7 @@ class _StackPageState extends State<_StackPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                widget.titleOf(context, state, named),
+                                FeedPage._stackTitle(context, state, named),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: FormTokens.heading.copyWith(
@@ -1626,14 +1594,10 @@ Widget? _stackOrigin(LookStack stack, FeedState state) => switch (stack) {
 class _LooksOverviewPage extends StatelessWidget {
   const _LooksOverviewPage({
     required this.scope,
-    required this.looksOf,
-    required this.titleOf,
     required this.onOpen,
   });
 
   final LookStack scope;
-  final _ScopedLooks looksOf;
-  final String Function(BuildContext, FeedState, LookStack) titleOf;
   final void Function(BuildContext context, LookStack filter, int index) onOpen;
 
   @override
@@ -1682,7 +1646,7 @@ class _LooksOverviewPage extends StatelessWidget {
                       child: Semantics(
                         header: true,
                         child: Text(
-                          titleOf(context, state, scope),
+                          FeedPage._stackTitle(context, state, scope),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: FormTokens.display.copyWith(fontSize: 32),
@@ -1696,8 +1660,6 @@ class _LooksOverviewPage extends StatelessWidget {
             _IdeaCollection(
               state: state,
               scope: scope,
-              looksOf: looksOf,
-              titleOf: (stack) => titleOf(context, state, stack),
               onOpen: (filter, index) => onOpen(context, filter, index),
             ),
             // Clears the translucent tab bar.
@@ -1713,15 +1675,6 @@ class _LooksOverviewPage extends StatelessWidget {
   );
 }
 
-/// [filter]'s looks within [scope], see `FeedPage._scopedLooks`.
-typedef _ScopedLooks =
-    List<CachedLook> Function(
-      FeedState state,
-      LookStack scope,
-      LookStack filter,
-      List<LookCollection> collections,
-    );
-
 /// [scope]'s looks under the general filters, every look, try-ons and
 /// inspirations, as a grid of cards. Tapping a card opens the filtered looks
 /// at that card.
@@ -1729,15 +1682,11 @@ class _IdeaCollection extends StatefulWidget {
   const _IdeaCollection({
     required this.state,
     required this.scope,
-    required this.looksOf,
-    required this.titleOf,
     required this.onOpen,
   });
 
   final FeedState state;
   final LookStack scope;
-  final _ScopedLooks looksOf;
-  final String Function(LookStack) titleOf;
   final void Function(LookStack filter, int index) onOpen;
 
   @override
@@ -1758,7 +1707,7 @@ class _IdeaCollectionState extends State<_IdeaCollection> {
     final state = widget.state;
     final collections = context.watch<LookCollectionsCubit>().state;
     List<CachedLook> looksOf(LookStack filter) =>
-        widget.looksOf(state, widget.scope, filter, collections);
+        FeedPage._scopedLooks(state, widget.scope, filter, collections);
 
     final filter = _filter;
     final looks = looksOf(filter);
@@ -1786,7 +1735,7 @@ class _IdeaCollectionState extends State<_IdeaCollection> {
                       label: stack is AllLooksStack
                           ? '${context.tr(LocaleKeys.stackAll)} · '
                                 '${looksOf(stack).length}'
-                          : widget.titleOf(stack),
+                          : FeedPage._stackTitle(context, state, stack),
                       leading: icon == null ? null : Icon(icon, size: 16),
                       selected: stack.runtimeType == filter.runtimeType,
                       onTap: () {

@@ -195,9 +195,6 @@ void main() {
       'developing',
       'ready',
     ]);
-    // The newest finished image covers the combination on its print.
-    expect(state.coverOf(combination)?.look.id, 'ready');
-    expect(state.coverOf(legacy)?.look.id, 'legacy');
   });
 
   test('higherQualities offers only upgrades', () {
@@ -226,6 +223,7 @@ void main() {
     expect(cover(combination, [combination]), isNull);
     expect(cover(combination, [inspiration, combination]), 'inspiration');
     expect(cover(combination, [inspiration, tryOn, combination]), 'try-on');
+    expect(cover(inspiration, [inspiration]), 'inspiration');
   });
 
   group('look stacks', () {
