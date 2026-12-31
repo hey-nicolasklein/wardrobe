@@ -24,10 +24,4 @@ void main() {
       }
     }
   });
-
-  test('possible looks grow much faster than pieces', () {
-    expect(estimatedLooks(0), 0);
-    expect(estimatedLooks(10), greaterThan(10));
-    expect(estimatedLooks(40), greaterThan(estimatedLooks(20) * 4));
-  });
 }

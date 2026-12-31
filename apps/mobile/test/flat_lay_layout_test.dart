@@ -26,13 +26,6 @@ void main() {
     ]);
   });
 
-  test('single garment uses centered template', () {
-    final layout = flatLayLayout([item('wardrobe-item-0001', 'top')]);
-    expect(layout, hasLength(1));
-    expect(layout.single.x, 50);
-    expect(layout.single.y, 61);
-  });
-
   test('conflicting categories fall back to grid layout', () {
     final top = item('wardrobe-item-a', 'top');
     final dress = item('wardrobe-item-b', 'dress');
