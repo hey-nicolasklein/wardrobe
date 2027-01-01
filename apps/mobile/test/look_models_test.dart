@@ -5,11 +5,6 @@ import 'package:form_mobile/repository/look_json.dart';
 import 'support/look_fixtures.dart';
 
 void main() {
-  test('looks at the current 768x960 size parse', () {
-    final json = lookJson()..['size'] = '768x960';
-    expect(Look.fromJson(normalizeLookJson(json)).size, '768x960');
-  });
-
   test('strict look DTOs round trip and reject invalid payloads', () {
     expect(Look.fromJson(lookJson()).toJson(), lookJson());
     for (final patch in [

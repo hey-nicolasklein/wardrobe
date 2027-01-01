@@ -1,11 +1,8 @@
-import 'package:form_mobile/models/look.dart';
-
 Map<String, dynamic> lookJson({
   String id = 'look-0001',
   String state = 'ready',
   List<String>? wardrobeItemIds,
   String? assetId = 'look-asset-0001',
-  String quality = 'low',
   String kind = 'inspiration',
   String? parentLookId,
 }) {
@@ -26,7 +23,7 @@ Map<String, dynamic> lookJson({
       'mood': 'Relaxed',
     },
     'model': 'test-model',
-    'quality': quality,
+    'quality': 'low',
     'size': '1024x1280',
     'providerRequestId': null,
     'costMicrounits': 1200,
@@ -35,6 +32,3 @@ Map<String, dynamic> lookJson({
     'finishedAt': state == 'ready' ? '2026-09-10T12:05:00.000Z' : null,
   };
 }
-
-Look readyLook({String id = 'look-0001', List<String>? itemIds}) =>
-    Look.fromJson(lookJson(id: id, wardrobeItemIds: itemIds));

@@ -25,11 +25,8 @@ Map<String, dynamic> itemJson({
   'updatedAt': '2026-09-02T10:00:00.000Z',
 };
 
-Map<String, dynamic> detailJson({
-  String generation = 'kept',
-  int version = 3,
-}) => {
-  'wardrobeItem': itemJson(version: version),
+Map<String, dynamic> detailJson({String generation = 'kept'}) => {
+  'wardrobeItem': itemJson(),
   'sourcePhoto': {
     'id': 'source-photo-0001',
     'assetId': 'source-asset-0001',

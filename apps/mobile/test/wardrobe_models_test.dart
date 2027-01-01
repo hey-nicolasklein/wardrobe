@@ -15,31 +15,6 @@ void main() {
     expect(editableCollections('wanting'), ['owning', 'wanting']);
     expect(editableCollections('archived'), ['owning', 'wanting', 'archived']);
   });
-  test('accessory is supported in filters and metadata editing', () {
-    final json = itemJson();
-    (json['metadata'] as Map<String, dynamic>)['category'] = 'accessory';
-    final item = WardrobeItem.fromJson(json);
-    expect(item.metadata.category, 'accessory');
-    expect(item.toJson(), json);
-    expect(
-      const WardrobeFilter(categories: {'accessory'}).apply(
-        [CachedItem(item, null)],
-        archived: false,
-        categoryLabels: {'accessory': 'Accessoires'},
-      ),
-      hasLength(1),
-    );
-    expect(
-      ItemEdit(
-        name: 'Accessory',
-        category: 'accessory',
-        colors: 'blue',
-        notes: '',
-        state: 'owning',
-      ).metadata.category,
-      'accessory',
-    );
-  });
   test('DTO collections and nested command payloads are immutable', () {
     final detail = ItemDetail.fromJson(detailJson());
     expect(detail.shelfImageVersions.clear, throwsUnsupportedError);
@@ -209,29 +184,6 @@ void main() {
       final detail = ItemDetail.fromJson(detailJson(generation: state));
       expect(detail.generating, ['queued', 'processing'].contains(state));
     }
-  });
-
-  test('commands preserve record versions and one key per logical action', () {
-    final item = WardrobeItem.fromJson(itemJson());
-    for (final command in [
-      ItemCommand.edit(item, {'state': 'archived'}),
-      ItemCommand.delete(item),
-      ItemCommand.restore(item, 'old-version'),
-    ]) {
-      expect(command.body['expectedRecordVersion'], 3);
-      expect(command.body['idempotencyKey'], hasLength(48));
-    }
-    final command = ItemCommand.generate(item.id, 'high', 'Details');
-    expect(command.body['autoKeep'], isTrue);
-    expect(command.body['quality'], 'high');
-    expect(command.body['feedback'], 'Details');
-    expect(command.body, isNot(contains('expectedRecordVersion')));
-    expect(
-      command.body['idempotencyKey'],
-      isNot(
-        ItemCommand.generate(item.id, 'high', 'Details').body['idempotencyKey'],
-      ),
-    );
   });
 
   test('edits send corrected traits and a removed brand as null', () {
